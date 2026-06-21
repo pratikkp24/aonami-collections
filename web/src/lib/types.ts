@@ -239,3 +239,49 @@ export interface UserItem {
   email: string;
   roles: string[];
 }
+
+// --- Phase 2C connectors admin ---
+export interface ConnectorCatalogue {
+  available: { connector_type: string; vendor: string; capabilities: string[] }[];
+  configured: {
+    id: number;
+    connector_type: string;
+    vendor: string;
+    mode: string;
+    enabled: boolean;
+    health: string;
+    has_credentials: boolean;
+  }[];
+}
+export interface PresentationItem {
+  id: number;
+  account_id: string;
+  amount: string;
+  present_date: string;
+  status: string;
+  return_code: string | null;
+  classification: string | null;
+  attempt_no: number;
+}
+export interface SyncRunItem {
+  id: number;
+  direction: string;
+  kind: string;
+  counts: Record<string, number>;
+  status: string;
+  at: string;
+}
+export interface WebhookEventItem {
+  id: number;
+  vendor: string;
+  event_id: string;
+  signature_valid: boolean;
+  at: string;
+}
+export interface DlqEntry {
+  id: number;
+  vendor: string;
+  kind: string;
+  error: string;
+  retried: boolean;
+}

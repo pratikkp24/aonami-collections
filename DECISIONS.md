@@ -152,3 +152,40 @@ Branch `phase-2b-compliance-audit`.
 
 Phase 2B out-of-scope (seams): real recording storage/transcription (pointers only), full SSO/IdP,
 real connectors + real breach delivery (Phase 2C), auto festival/quiet-date calendar.
+
+---
+
+## Phase 2C — Connector framework + telephony / NACH / LMS
+
+Branch `phase-2c-connectors`.
+
+1. **Framework** — `api/app/connectors/` with its own `connectors` Postgres schema: a `Connector`
+   protocol + registry keyed by `(connector_type, vendor)`, an integration **gateway** (idempotency
+   via `connector_calls.idempotency_key`, retry → dead-letter, per-vendor in-memory circuit breaker,
+   correlation-id logging), an encrypted **credential store** (Fernet key derived from
+   `CONNECTOR_SECRET_KEY`; secrets are write-only, never returned/logged), and a signed **webhook
+   ingress** (HMAC-SHA256, dedupe by `(vendor,event_id)`).
+2. **Canonical schema** — `CanonicalLoan/Borrower/Payment/Event`; adapters map vendor payloads
+   to/from these so the engine/compliance/analytics never see vendor specifics. **Source-of-truth
+   precedence**: LMS owns balances/schedules/classification; the platform owns dispositions/PTPs/
+   settlements — a stale push never overwrites a newer balance (`lms_service.apply_loan_update`).
+3. **Keyless by default** — `CONNECTOR_MODE=sandbox|live`. Every adapter ships a sandbox impl; the
+   `live` branch raises `NotImplementedError` naming the vendor. Sandbox NACH is **deterministic**
+   for the demo: attempt 1 bounces `INSUFFICIENT_FUNDS` (retriable), the re-presentation succeeds.
+4. **NACH (the centerpiece)** — mandate registry + table-driven return-code classification
+   (`nach_return_codes`, retriable vs terminal) + re-presentation scheduling on a salary-cycle date
+   (`SALARY_OFFSET_DAYS=5`, capped at `MAX_REPRESENT=2`); a successful debit reconciles via
+   `record_payment` (source `nach`) → Phase-2A cure. Driven by a daily NACH pass in the sim/cycle
+   rather than woven into the contact ladder (no new `Channel` enum value — documented seam).
+5. **Telephony** wired into the cycle: a dispatched voice action goes through the gateway and pushes
+   the call recording's pointer to `compliance.recordings` (mandatory). Number masking via a virtual
+   exophone (sandbox value). The compliance gate (2B) approves before any dispatch.
+6. **Pay-link** webhook → `record_payment`. **LMS** Finflux sandbox + a generic CSV/REST fallback
+   (the universal on-ramp) with delta/full sync runs logged. **Bureau + AA** are interface + sandbox
+   stubs with vendor TODOs.
+7. **Security** — webhooks reject unsigned/invalid; inbound payloads are treated as untrusted data
+   (validated/normalised, never executed); credentials/PII never in URLs or logs.
+
+Phase 2C out-of-scope (seams): full bureau/AA, more LMS adapters, real-time streaming sync,
+recording storage/transcription, ML scoring (Phase 3) — but the canonical event/payment stream is
+kept clean for training.

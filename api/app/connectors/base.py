@@ -32,6 +32,10 @@ class Connector(Protocol):
         """Map a raw inbound webhook payload to a canonical event (UNTRUSTED input)."""
         ...
 
+    def verify_signature(self, raw: bytes, signature: str, secret: str) -> bool:
+        """Verify an inbound webhook signature. Reject unsigned/invalid."""
+        ...
+
 
 def verify_hmac_signature(raw: bytes, signature: str, secret: str) -> bool:
     """Default HMAC-SHA256 webhook signature check (constant-time)."""

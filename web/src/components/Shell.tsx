@@ -8,6 +8,7 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/accounts', label: 'Accounts', icon: 'users' },
   { to: '/strategy', label: 'Strategy', icon: 'sliders' },
   { to: '/compliance', label: 'Compliance & audit', icon: 'shield' },
+  { to: '/connectors', label: 'Connectors', icon: 'refresh' },
 ];
 
 function Clock() {

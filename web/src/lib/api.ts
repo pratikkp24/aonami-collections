@@ -5,16 +5,21 @@ import type {
   AuditItem,
   CohortRow,
   ComplianceHold,
+  ConnectorCatalogue,
+  DlqEntry,
   GrievanceItem,
   Metrics,
   NpaFormation,
   Operational,
   PolicyConfigFull,
+  PresentationItem,
   RecoveryRow,
   RollRates,
   Strategy,
+  SyncRunItem,
   TransitionMatrix,
   UserItem,
+  WebhookEventItem,
 } from './types';
 
 /** Single-tenant demo: the seeder creates lender id 1. */
@@ -217,6 +222,42 @@ export function useUsers() {
   return useQuery({
     queryKey: ['users', LENDER_ID, getActorId()],
     queryFn: () => http<{ items: UserItem[] }>(`/compliance/users/${LENDER_ID}`),
+    retry: false,
+  });
+}
+
+export function useConnectorCatalogue() {
+  return useQuery({
+    queryKey: ['connectors', LENDER_ID, getActorId()],
+    queryFn: () => http<ConnectorCatalogue>(`/connectors/${LENDER_ID}`),
+    retry: false,
+  });
+}
+export function usePresentations() {
+  return useQuery({
+    queryKey: ['presentations', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: PresentationItem[] }>(`/connectors/${LENDER_ID}/presentations`),
+    retry: false,
+  });
+}
+export function useSyncRuns() {
+  return useQuery({
+    queryKey: ['sync-runs', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: SyncRunItem[] }>(`/connectors/${LENDER_ID}/sync-runs`),
+    retry: false,
+  });
+}
+export function useWebhookEvents() {
+  return useQuery({
+    queryKey: ['webhook-events', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: WebhookEventItem[] }>(`/connectors/${LENDER_ID}/webhook-events`),
+    retry: false,
+  });
+}
+export function useDlq() {
+  return useQuery({
+    queryKey: ['dlq', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: DlqEntry[] }>(`/connectors/${LENDER_ID}/dlq`),
     retry: false,
   });
 }

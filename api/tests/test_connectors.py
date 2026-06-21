@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
@@ -201,3 +202,108 @@ def test_nach_terminal_code_does_not_represent(db, monkeypatch):
         )
     ).all()
     assert scheduled == []
+
+
+# --- LMS source-of-truth precedence ----------------------------------------------------
+def test_lms_stale_push_does_not_overwrite_balance(db):
+    from app.connectors.lms_service import apply_loan_update
+
+    acc = type("A", (), {"outstanding": Decimal("5000")})()
+    # Newer local record -> stale LMS push is rejected.
+    applied = apply_loan_update(
+        acc,
+        lms_outstanding=Decimal("9999"),
+        lms_updated_at=NOW - timedelta(hours=2),
+        local_updated_at=NOW,
+    )
+    assert applied is False and acc.outstanding == Decimal("5000")
+    # Fresh LMS push (authoritative for balances) is applied.
+    applied = apply_loan_update(
+        acc,
+        lms_outstanding=Decimal("4000"),
+        lms_updated_at=NOW,
+        local_updated_at=NOW - timedelta(hours=2),
+    )
+    assert applied is True and acc.outstanding == Decimal("4000")
+
+
+# --- webhook ingress (signature + idempotency + pay-link reconcile) --------------------
+def _sign(raw: bytes) -> str:
+    import hashlib
+    import hmac
+
+    return hmac.new(b"sandbox-webhook-secret", raw, hashlib.sha256).hexdigest()
+
+
+def _seed_lender_account(client):
+    lid = client.post("/lenders", json={"name": "Hook NBFC"}).json()["id"]
+    client.post(
+        f"/lenders/{lid}/accounts/ingest",
+        json={
+            "accounts": [
+                {
+                    "account_id": "HK-1",
+                    "borrower_name": "x",
+                    "phone_e164": "+919800000099",
+                    "dpd": 20,
+                    "outstanding": 8000,
+                }
+            ]
+        },
+    )
+    return lid
+
+
+def test_webhook_signature_idempotency_and_reconcile(client, db):
+    _seed_lender_account(client)
+    body = json.dumps(
+        {
+            "event_id": "evt-1",
+            "status": "paid",
+            "account_id": "HK-1",
+            "amount": "8000",
+            "reference": "pl-9",
+        }
+    ).encode()
+
+    # Bad signature rejected.
+    assert (
+        client.post(
+            "/connectors/webhooks/payment/razorpay", content=body, headers={"X-Signature": "bad"}
+        ).status_code
+        == 400
+    )
+
+    # Valid signature -> reconciles the payment.
+    ok = client.post(
+        "/connectors/webhooks/payment/razorpay", content=body, headers={"X-Signature": _sign(body)}
+    )
+    assert ok.json()["handled"] == "payment_reconciled"
+    db.expire_all()
+    assert db.get(Account, "HK-1").status == Status.paid
+
+    # Duplicate event id -> idempotent, no double processing.
+    dup = client.post(
+        "/connectors/webhooks/payment/razorpay", content=body, headers={"X-Signature": _sign(body)}
+    )
+    assert dup.json()["duplicate"] is True
+
+
+def test_credentials_are_write_only(client, db):
+    lid = client.post("/lenders", json={"name": "Cred NBFC"}).json()["id"]
+    users = client.post(f"/compliance/users/seed/{lid}").json()["users"]
+    h = {"X-Actor-User": str(users["admin"])}
+    cfg = client.post(
+        f"/connectors/{lid}/config",
+        json={"connector_type": "nach", "vendor": "razorpay", "mode": "live"},
+        headers=h,
+    ).json()["id"]
+    client.post(
+        f"/connectors/{lid}/config/{cfg}/credentials",
+        json={"secrets": {"api_key": "SECRET123"}},
+        headers=h,
+    )
+    cat = client.get(f"/connectors/{lid}", headers=h).json()
+    blob = json.dumps(cat)
+    assert "SECRET123" not in blob  # secret never returned
+    assert any(c["has_credentials"] for c in cat["configured"])

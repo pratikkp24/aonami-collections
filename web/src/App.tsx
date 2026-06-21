@@ -4,6 +4,7 @@ import { Shell } from './components/Shell';
 import { Loading } from './components/primitives';
 import { Accounts } from './features/Accounts';
 import { Compliance } from './features/Compliance';
+import { Connectors } from './features/Connectors';
 import { Showcase } from './features/Showcase';
 import { Strategy } from './features/Strategy';
 
@@ -26,6 +27,7 @@ export function App() {
             <Route path="accounts/:accountId" element={<AccountDetail />} />
             <Route path="strategy" element={<Strategy />} />
             <Route path="compliance" element={<Compliance />} />
+            <Route path="connectors" element={<Connectors />} />
             <Route path="showcase" element={<Showcase />} />
           </Route>
         </Routes>
