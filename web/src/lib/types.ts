@@ -335,3 +335,48 @@ export interface AccountMlScores {
   account_id: string;
   scores: Record<string, { score: number; version: number; reason_codes: ReasonCode[] }>;
 }
+
+// --- Phase 2F comms ---
+export interface TemplateItem {
+  id: number;
+  template_key: string;
+  version: number;
+  channel: string;
+  language: string;
+  bucket: string | null;
+  name: string;
+  status: string;
+  category: string;
+  dlt_template_id: string | null;
+  sendable: boolean;
+  block_reason: string | null;
+}
+export interface DltItem {
+  id: number;
+  kind: string;
+  identifier: string;
+  category: string;
+  status: string;
+}
+export interface CampaignItem {
+  id: number;
+  name: string;
+  channel: string;
+  status: string;
+  segment: Record<string, unknown>;
+}
+export interface VariantResult {
+  variant: string;
+  sent: number;
+  delivered: number;
+  engaged: number;
+  converted: number;
+  delivery_rate: number;
+  engagement_rate: number;
+  conversion_rate: number;
+}
+export interface CampaignResults {
+  campaign_id: number;
+  variants: VariantResult[];
+  winner: string | null;
+}

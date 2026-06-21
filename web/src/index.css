@@ -350,6 +350,9 @@
   .tbl tbody tr.list-row:hover {
     background: var(--cloud);
   }
+  .tbl tbody tr.row-active {
+    background: var(--cloud);
+  }
   .tbl .right {
     text-align: right;
   }

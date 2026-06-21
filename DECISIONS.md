@@ -231,3 +231,37 @@ Branch `phase-3-ml`. `api/app/ml/` package, own `ml` Postgres schema.
 
 Phase 3 out-of-scope (seams): deep learning/LLM, managed feature platform, auto-retraining triggers,
 online bandits, causal treatment-effect modelling beyond the holdout.
+
+## Phase 2F — Communications compliance + campaign management
+
+Goal: make outbound comms legally deliverable in India and run consent-checked A/B campaigns. New
+bounded `comms` schema (5 tables); every send still passes the 2B ComplianceGate and is audited.
+
+1. **DLT/TRAI is a hard gate, enforced at send.** `comms/templates.py::is_sendable` is the single
+   authority: an SMS template is sendable only when its DLT *template id* AND *header* are both
+   registered (`dlt_registrations`, `is_registered`). An unregistered SMS template is blocked at
+   `run_campaign` time and the block is audited (`comms_blocked`) — never a soft warning. WhatsApp
+   requires lifecycle status `approved`/`active` (Meta template approval), not DLT.
+2. **First-class versioned templates.** `templates` carries `(template_key, version, is_current)`;
+   `create_template` supersedes the prior current version rather than mutating it, so history is
+   immutable. Multilingual via `language`; `bucket`/`purpose` scope reuse. Lifecycle
+   `draft→submitted→approved→active` (+`paused`/`rejected`) validated by `_TRANSITIONS`; illegal
+   transitions raise. The approval queue is just templates in `submitted` — the console's lifecycle
+   action column doubles as that queue.
+3. **Campaigns = segment + variants + recipients.** `_segment_accounts` filters the Account book
+   (bucket/product/region/dpd range); each recipient is assigned a variant by a **deterministic**
+   weighted split (`md5(account_id) % total_weight`) so an account always lands in the same arm and
+   re-assignment is idempotent. `assign` and `run` are separate steps.
+4. **Consent re-checked at send.** `run_campaign` re-evaluates `ComplianceGate.has_consent` per
+   recipient at dispatch — a withdrawal between assignment and run drops the recipient
+   (`status=suppressed`, never sent), demonstrated in the sim and tests. Counts returned:
+   `{sent, suppressed_consent, blocked_template}`.
+5. **A/B outcomes feed analytics.** `ab_results` reports per-arm delivery/engagement/conversion and
+   picks a winner by conversion rate, then engagement. Outcomes are persisted on recipients so the
+   data is available to 2A analytics and the Phase-3 NBA response-propensity features.
+6. **Sandbox sends.** Dispatch uses the keyless mock `providers.get_provider`; throttle
+   (`throttle_per_min`) is modelled logically, no real sleeping, no real SMS/WhatsApp keys.
+
+Phase 2F seams: real DLT/Meta API submission + status polling (sandbox auto-registers), per-locale
+template rendering library, true online throttling/rate-limit backpressure, send-time-optimisation
+and per-channel uplift bandits (framed in Phase 3).

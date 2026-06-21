@@ -4,11 +4,14 @@ import type {
   AccountList,
   AuditItem,
   AccountMlScores,
+  CampaignItem,
+  CampaignResults,
   ChampionChallenger,
   CohortRow,
   ComplianceHold,
   ConnectorCatalogue,
   DlqEntry,
+  DltItem,
   Fairness,
   GrievanceItem,
   ImportanceItem,
@@ -22,6 +25,7 @@ import type {
   RollRates,
   Strategy,
   SyncRunItem,
+  TemplateItem,
   TransitionMatrix,
   UserItem,
   WebhookEventItem,
@@ -365,5 +369,99 @@ export function useUpdateStrategy() {
         body: JSON.stringify(body),
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['strategy', LENDER_ID] }),
+  });
+}
+
+// --- Phase 2F comms console ---
+export function useTemplates() {
+  return useQuery({
+    queryKey: ['comms-templates', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: TemplateItem[] }>(`/comms/${LENDER_ID}/templates`),
+    retry: false,
+  });
+}
+export function useCreateTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      template_key: string;
+      channel: string;
+      language: string;
+      name: string;
+      body: string;
+      bucket?: string | null;
+      dlt_template_id?: string | null;
+      dlt_header?: string | null;
+    }) => http(`/comms/${LENDER_ID}/templates`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['comms-templates'] }),
+  });
+}
+export function useTransitionTemplate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, to }: { id: number; to: string }) =>
+      http(`/comms/templates/${id}/transition`, {
+        method: 'POST',
+        body: JSON.stringify({ to }),
+      }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['comms-templates'] }),
+  });
+}
+export function useDlt() {
+  return useQuery({
+    queryKey: ['comms-dlt', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: DltItem[] }>(`/comms/${LENDER_ID}/dlt`),
+    retry: false,
+  });
+}
+export function useRegisterDlt() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { kind: string; identifier: string }) =>
+      http(`/comms/${LENDER_ID}/dlt/register`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['comms-dlt'] });
+      qc.invalidateQueries({ queryKey: ['comms-templates'] });
+    },
+  });
+}
+export function useCreateCampaign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: {
+      name: string;
+      channel: string;
+      segment: Record<string, unknown>;
+      variants: { label: string; template_id: number; weight: number }[];
+    }) => http(`/comms/${LENDER_ID}/campaigns`, { method: 'POST', body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['comms-campaigns'] }),
+  });
+}
+export function useCampaigns() {
+  return useQuery({
+    queryKey: ['comms-campaigns', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: CampaignItem[] }>(`/comms/${LENDER_ID}/campaigns`),
+    retry: false,
+  });
+}
+export function useCampaignResults(id: number | undefined) {
+  return useQuery({
+    queryKey: ['comms-results', id, getActorId()],
+    queryFn: () => http<CampaignResults>(`/comms/campaigns/${id}/results`),
+    enabled: !!id,
+    retry: false,
+  });
+}
+export function useRunCampaign() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: number) => {
+      await http(`/comms/campaigns/${id}/assign`, { method: 'POST' });
+      return http<Record<string, number>>(`/comms/campaigns/${id}/run`, { method: 'POST' });
+    },
+    onSuccess: (_d, id) => {
+      qc.invalidateQueries({ queryKey: ['comms-campaigns'] });
+      qc.invalidateQueries({ queryKey: ['comms-results', id] });
+    },
   });
 }

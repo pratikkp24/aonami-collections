@@ -9,7 +9,15 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
   { to: '/strategy', label: 'Strategy', icon: 'sliders' },
   { to: '/compliance', label: 'Compliance & audit', icon: 'shield' },
   { to: '/connectors', label: 'Connectors', icon: 'refresh' },
+  { to: '/comms', label: 'Comms & campaigns', icon: 'message' },
   { to: '/insights', label: 'Models & insights', icon: 'activity' },
+  { to: '/agency', label: 'Agency & field ops', icon: 'phone' },
+  { to: '/settlement', label: 'Settlement & fees', icon: 'check' },
+  { to: '/co-lending', label: 'Co-lending & FLDG', icon: 'refresh' },
+  { to: '/early-warning', label: 'Early warning', icon: 'alert' },
+  { to: '/what-if', label: 'What-if simulator', icon: 'activity' },
+  { to: '/legal', label: 'Legal cases', icon: 'clock' },
+  { to: '/portal', label: 'Borrower portal', icon: 'eye' },
 ];
 
 function Clock() {
@@ -38,7 +46,7 @@ export function Shell() {
             <div className="eyebrow-muted mt-1">By Aonami</div>
           </div>
         </div>
-        <nav className="mt-2 flex flex-col gap-1 px-3">
+        <nav className="mt-2 flex flex-col gap-1 overflow-y-auto px-3">
           {NAV.map((n) => (
             <NavLink
               key={n.to}

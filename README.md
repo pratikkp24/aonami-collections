@@ -130,6 +130,26 @@ assertion), drift, and **champion (rule) vs challenger (ML)** holdout uplift —
 **Models & insights** console (`/insights`, role-gated). Models are versioned in a registry with
 metrics, training window, feature list, and a data hash; promotion/rollback is audited.
 
+## Communications & campaigns (Phase 2F)
+
+Makes outbound comms legally deliverable in India. The bounded `comms` schema adds first-class
+**versioned, multilingual templates**, a **DLT/TRAI registry**, and **A/B campaigns** — every send
+still passes the 2B compliance gate and is audited.
+
+- **DLT is a hard gate at send.** An SMS template is sendable only when its DLT template id *and*
+  header are registered; an unregistered template is **blocked at dispatch** (not warned) and the
+  block is audited. WhatsApp requires Meta-style template `approved`/`active` status.
+- **Template lifecycle** `draft → submitted → approved → active` (+ `paused`/`rejected`); illegal
+  transitions are rejected. New versions supersede the prior current version (immutable history).
+- **Campaigns** segment the loan book, split recipients into variants by a **deterministic** weighted
+  hash (an account always lands in the same arm), then dispatch through the mock provider with a
+  logical throttle. **Consent is re-checked per recipient at send**, so a withdrawal between assign
+  and run drops that recipient (`suppressed`, never sent).
+- **A/B analytics** report per-arm delivery/engagement/conversion and a winner (conversion, then
+  engagement). The **Comms & campaigns** console (`/comms`, role-gated) is the template studio +
+  approval queue + DLT registry + campaign analytics. The sim seeds and runs an A/B WhatsApp campaign
+  over the SMA-0 segment and surfaces the winning arm.
+
 ## Testing
 
 ```bash
@@ -142,6 +162,9 @@ cd web && npm run e2e   # Playwright happy-path (needs servers + seed; npx playw
 - `tests/test_api.py` — contract tests on the main endpoints (isolated `*_test` database).
 - `tests/test_integration.py` — one account through ingest → escalate → pay → terminal, plus a
   ladder-climb test.
+- `tests/test_comms.py` — unregistered SMS template blocked at send (registered → passes), WhatsApp
+  approval gate, stable/weighted A/B split, campaign metrics, and consent withdrawal removing a
+  recipient mid-campaign with a measurable winner.
 - `web/e2e/happy-path.spec.ts` — dashboard renders → open an account → timeline shows escalation.
 
 CI (`.github/workflows/ci.yml`) runs ruff + mypy + alembic + pytest (backend) and the raw-literal
@@ -165,6 +188,10 @@ api/                 FastAPI backend
   app/engine/        pure engine (§6) — enums, types, ladders, buckets, compliance, decision
   app/models/        SQLAlchemy models (§5)
   app/providers/     channel adapters: interface + mock + real stubs (§7)
+  app/compliance/    bounded compliance & audit service (2B) — gate, hash-chained audit, RBAC
+  app/connectors/    connector framework + telephony/NACH/pay-link/LMS (2C)
+  app/ml/            ML risk & next-best-action — features, training, scoring, governance (3)
+  app/comms/         comms compliance + campaigns (2F) — templates, DLT gate, A/B runner
   app/services/      strategy loader, ingestion, decision cycle, payments, worker, audit
   app/api/           FastAPI routers (§9)
   app/sim/           seed + time-accelerated simulation (§11)

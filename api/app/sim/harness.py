@@ -92,6 +92,46 @@ def _seed_connector_events(db: Session, now: datetime) -> None:
     db.commit()
 
 
+def _seed_comms_campaign(db: Session, now: datetime) -> None:
+    """Register DLT, create + approve two WhatsApp templates, then run an A/B campaign over the
+    SMA-0 segment so the comms console shows a measurable winner."""
+    from app.comms import campaigns as camp
+    from app.comms import dlt
+    from app.comms import templates as tpl
+    from app.engine.enums import Channel
+    from app.models import Account
+
+    lender_id = db.scalar(select(Account.lender_id))
+    if lender_id is None:
+        return
+    dlt.register(db, lender_id=lender_id, kind="header", identifier="AONAMI")
+    dlt.register(db, lender_id=lender_id, kind="template", identifier="DLT-1001")
+    db.commit()
+
+    def _wa(key, name, body):
+        t = tpl.create_template(
+            db, lender_id=lender_id, template_key=key, channel=Channel.whatsapp, bucket="sma_0",
+            name=name, body=body,
+        )
+        tpl.transition(db, t, "submitted")
+        tpl.transition(db, t, "approved")
+        tpl.transition(db, t, "active")
+        db.flush()
+        return t
+
+    a = _wa("camp-a", "Gentle reminder A", "Hi {name}, your EMI {amt} is due. Pay easily: {link}")
+    b = _wa("camp-b", "Urgent reminder B", "{name}, {amt} overdue {dpd}d. Settle now: {link}")
+    db.commit()
+    c = camp.create_campaign(
+        db, lender_id=lender_id, name="SMA-0 digital nudge (A/B)", channel=Channel.whatsapp,
+        segment={"bucket": "sma_0"},
+        variants=[{"label": "A", "template_id": a.id, "weight": 50},
+                  {"label": "B", "template_id": b.id, "weight": 50}],
+    )
+    camp.assign_recipients(db, c)
+    camp.run_campaign(db, c, now)
+
+
 def run_simulation(db: Session, days: int = 30) -> dict:
     rng = random.Random(settings.mock_seed)
     provider = MockProvider(rng=rng)
@@ -101,6 +141,7 @@ def run_simulation(db: Session, days: int = 30) -> dict:
 
     _seed_compliance_events(db, start)
     _seed_connector_events(db, start)
+    _seed_comms_campaign(db, end)
 
     total = CycleSummary(now=start)
     ticks = 0
