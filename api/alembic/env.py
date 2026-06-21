@@ -12,6 +12,7 @@ from app.core.db import Base
 import app.models  # noqa: F401 — register collections tables on Base.metadata
 import app.compliance.models  # noqa: F401 — register compliance-schema tables
 import app.connectors.models  # noqa: F401 — register connectors-schema tables
+import app.ml.models  # noqa: F401 — register ml-schema tables
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)
@@ -25,7 +26,7 @@ target_metadata = Base.metadata
 def include_name(name, type_, parent_names):
     # Only manage the app's own schemas (avoid pg_catalog/information_schema noise).
     if type_ == "schema":
-        return name in (None, "public", "compliance")
+        return name in (None, "public", "compliance", "connectors", "ml")
     return True
 
 

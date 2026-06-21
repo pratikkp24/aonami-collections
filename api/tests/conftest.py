@@ -43,6 +43,7 @@ def _schema():
 
     import app.compliance.models  # noqa: F401 — register compliance-schema tables
     import app.connectors.models  # noqa: F401 — register connectors-schema tables
+    import app.ml.models  # noqa: F401 — register ml-schema tables
     import app.models  # noqa: F401
     from app.core.db import Base
 
@@ -50,6 +51,7 @@ def _schema():
     with engine.begin() as conn:
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS compliance"))
         conn.execute(text("CREATE SCHEMA IF NOT EXISTS connectors"))
+        conn.execute(text("CREATE SCHEMA IF NOT EXISTS ml"))
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield

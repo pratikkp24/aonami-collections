@@ -59,6 +59,11 @@ seed: migrate
 simulate: migrate
 	$(PY) -m app.sim.harness --days 30
 
+.PHONY: train
+train: migrate
+	$(PY) -m app.ml.train
+	$(PY) -m app.ml.scoring
+
 .PHONY: api
 api: venv
 	cd $(API_DIR) && ../$(VENV)/bin/uvicorn app.main:app --reload --port 8000
