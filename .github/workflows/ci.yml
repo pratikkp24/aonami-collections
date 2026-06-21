@@ -1,0 +1,53 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aonami
+          POSTGRES_PASSWORD: aonami
+          POSTGRES_DB: aonami_collections
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U aonami -d aonami_collections"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://aonami:aonami@localhost:5433/aonami_collections
+      PROVIDER_MODE: mock
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install api
+        run: pip install -e "api[dev]"
+      - name: Lint
+        run: cd api && ruff check app tests && mypy app
+      - name: Migrate
+        run: cd api && alembic upgrade head
+      - name: Test
+        run: cd api && pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install web
+        run: cd web && npm ci
+      - name: Lint (incl. raw-literal check)
+        run: cd web && npm run lint
+      - name: Typecheck
+        run: cd web && npm run typecheck
+      - name: Build
+        run: cd web && npm run build
