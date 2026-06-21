@@ -37,9 +37,26 @@ SWEEPABLE = (Status.active, Status.promise_to_pay, Status.partially_paid)
 # Lightweight female-name heuristic for the female-borrower rule (real systems carry gender).
 _FEMALE_FIRST = frozenset(
     {
-        "priya", "sneha", "anjali", "pooja", "kavya", "divya", "meera", "ananya", "ritu",
-        "neha", "shreya", "isha", "swati", "tanvi", "komal", "nisha", "payal", "sunita",
-        "bhavna", "lakshmi",
+        "priya",
+        "sneha",
+        "anjali",
+        "pooja",
+        "kavya",
+        "divya",
+        "meera",
+        "ananya",
+        "ritu",
+        "neha",
+        "shreya",
+        "isha",
+        "swati",
+        "tanvi",
+        "komal",
+        "nisha",
+        "payal",
+        "sunita",
+        "bhavna",
+        "lakshmi",
     }
 )
 
@@ -123,6 +140,42 @@ def process_account(
     summary: CycleSummary,
 ) -> None:
     _reset_cap_if_new_day(account, now)
+
+    # ML self-cure suppression (Phase 3) — leave high-self-cure accounts alone (lighter touch).
+    # Strictly bounded: only early buckets, only below the regulatory escalation floor, and only
+    # REDUCES contact (the compliance gate + regulatory floors still apply to everything else).
+    try:
+        from app.ml import scoring as ml_scoring
+
+        suppress, info = ml_scoring.should_suppress(
+            db, account, agency_threshold=resolver.config.dpd_agency_threshold
+        )
+    except Exception:  # noqa: BLE001 — ML optional; never break the cycle
+        suppress, info = False, None
+    if suppress:
+        db.add(
+            DecisionRow(
+                account_id=account.account_id,
+                decided_at=now,
+                channel=Channel.wait,
+                reason="ML self-cure suppression — high self-cure propensity, lighter touch",
+                run_at=now + timedelta(hours=96),
+                outcome=Outcome.deferred,
+                compliance_block=None,
+                rung_index=None,
+            )
+        )
+        account.next_run_at = now + timedelta(hours=96)
+        summary.considered += 1
+        summary.waited += 1
+        audit(
+            db,
+            event="ml_self_cure_suppressed",
+            lender_id=account.lender_id,
+            account_id=account.account_id,
+            detail=info or {},
+        )
+        return
 
     ladder = resolver.ladder(account.delinquency_bucket)
     # Consent is sourced through the compliance interface, not the loan table.
@@ -249,9 +302,7 @@ def process_account(
     # --- apply simulated borrower response ---
     if result.paid:
         pay_amount = (account.outstanding or Decimal(0)) * Decimal(str(result.pay_fraction))
-        record_payment(
-            db, account, amount=pay_amount, source=PaymentSource.pay_link, now=now
-        )
+        record_payment(db, account, amount=pay_amount, source=PaymentSource.pay_link, now=now)
     elif result.promised:
         account.status = Status.promise_to_pay
         account.ptp_date = now + timedelta(days=PTP_DEFAULT_DAYS)

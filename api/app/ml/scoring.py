@@ -20,6 +20,7 @@ from .models import AccountScore
 
 SCORE_MODELS = ["self_cure", "p2p", "broken_ptp", "expected_recovery"]
 FRESH_DAYS = 7
+SELF_CURE_SUPPRESS = 0.6  # leave high-self-cure accounts alone (the biggest cost lever)
 
 # Human-readable reason templates per feature.
 REASON_TEXT = {
@@ -132,10 +133,25 @@ def batch_score(db: Session, lender_id: int | None = None) -> dict:
     accounts = db.scalars(stmt).all()
     n = 0
     for acc in accounts:
-        if score_account(db, acc, as_of, models):
+        res = score_account(db, acc, as_of, models)
+        if res:
             n += 1
+            # ML drives the propensity/risk tier (NOT the regulatory delinquency bucket).
+            acc.risk_bucket = _tier(res.get("p2p"), res.get("self_cure"), acc.bounce_count)
     db.commit()
     return {"scored": n, "as_of": str(as_of), "models": list(models.keys())}
+
+
+def _tier(p2p: float | None, self_cure: float | None, _bounce: int = 0) -> RiskBucket:
+    if p2p is None:
+        return RiskBucket.medium
+    if self_cure is not None and self_cure >= 0.6:
+        return RiskBucket.self_cure
+    if p2p >= 0.55:
+        return RiskBucket.low
+    if p2p < 0.30:
+        return RiskBucket.high
+    return RiskBucket.medium
 
 
 def get_scores(db: Session, account_id: str) -> dict:
@@ -185,13 +201,23 @@ def risk_bucket_for(
             ),
             "rule",
         )
-    if self_cure and self_cure.score >= 0.6:
-        return RiskBucket.self_cure, "ml"  # will pay anyway -> lighter touch
-    if p2p.score >= 0.55:
-        return RiskBucket.low, "ml"
-    if p2p.score < 0.30:
-        return RiskBucket.high, "ml"
-    return RiskBucket.medium, "ml"
+    return _tier(p2p.score, self_cure.score if self_cure else None), "ml"
+
+
+def should_suppress(db: Session, account, agency_threshold: int = 60) -> tuple[bool, dict | None]:
+    """ML self-cure suppression — leave high-self-cure accounts alone (lighter touch). Hard bounds:
+    only in the early buckets and only below the regulatory escalation floor, so ML can never
+    suppress a contact that regulation/compliance requires; it only ever REDUCES contact."""
+    from app.engine.enums import DelinquencyBucket
+
+    sc = _fresh_score(db, account.account_id, "self_cure")
+    if sc is None or sc.score < SELF_CURE_SUPPRESS:
+        return False, None
+    if account.delinquency_bucket not in (DelinquencyBucket.current, DelinquencyBucket.sma_0):
+        return False, None  # never suppress past early delinquency (regulatory bound)
+    if account.dpd >= agency_threshold:
+        return False, None  # never suppress once escalation is due
+    return True, {"self_cure": round(sc.score, 3), "reasons": sc.reason_codes}
 
 
 def main() -> None:

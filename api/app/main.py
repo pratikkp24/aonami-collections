@@ -14,6 +14,7 @@ from app.compliance.router import router as compliance_router
 from app.connectors.router import router as connectors_router
 from app.core.config import settings
 from app.core.logging import configure_logging
+from app.ml.router import router as ml_router
 
 configure_logging()
 
@@ -63,3 +64,4 @@ app.include_router(analytics.router)
 app.include_router(sim.router)
 app.include_router(compliance_router)
 app.include_router(connectors_router)
+app.include_router(ml_router)
