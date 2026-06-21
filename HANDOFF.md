@@ -57,6 +57,29 @@ Branch `phase-2a-delinquency-analytics`. Builds on everything above.
 Phase 2A out of scope (seams left): compliance/audit hardening (2B), real connectors/telephony/
 NACH/LMS (2C), ML scoring (3). `account_state_daily` is the designated ML training feed.
 
+## 2c. Phases 2B / 2C / 3 (compliance, connectors, ML)
+
+- **2B — Compliance & Audit** (`api/app/compliance/`, own `compliance` schema): `ComplianceGate` is
+  the single authority every dispatch passes (consent ledger, DND, calling window, cap, female-agent,
+  third-party, grievance hold, quiet dates); a **tamper-evident hash-chained audit log**
+  (`/audit/verify`); minimal RBAC (`X-Actor-User`) enforcing separation of duties; consent /
+  grievance / DPDP-erasure / reports; a role-gated **Compliance console** UI.
+- **2C — Connectors** (`api/app/connectors/`, own `connectors` schema): a connector framework
+  (registry + integration **gateway** with idempotency/retry/DLQ/circuit-breaker, encrypted
+  write-only credentials, signed webhook ingress, canonical schema). Real-shaped sandbox adapters:
+  **telephony** (recording → compliance), **NACH** (mandate + return-code classification +
+  re-presentation → the **bounce→re-present→cure** centerpiece), **pay-link**, **LMS** (Finflux +
+  CSV/REST fallback, source-of-truth precedence), bureau/AA stubs. A **Connectors admin** UI.
+- **3 — ML** (`api/app/ml/`, own `ml` schema): point-in-time features (leakage-safe, no protected
+  attributes), labels/windows, temporal split, a model **registry** + `make train` (sklearn GBT for
+  self_cure/p2p/broken_ptp/expected_recovery), batch **scoring** with **reason codes** → audit log,
+  **governance** (fairness/drift/champion-challenger), engine **self-cure suppression** (bounded —
+  ML never crosses the compliance gate or regulatory DPD floor), and a **Models & insights** console.
+
+All four phases are on their own branches off each other (`phase-2a` → `phase-2b` → `phase-2c` →
+`phase-3-ml`); none merged to `main`. 104 backend tests; ruff + mypy + web build/lint all clean.
+Run: `make db venv web-install migrate seed simulate train dev`.
+
 ## 3. Repo map
 
 ```

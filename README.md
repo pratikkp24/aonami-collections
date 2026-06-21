@@ -110,6 +110,26 @@ See `DECISIONS.md` for every locked choice, assumption, and stub.
 
 ---
 
+## ML models (Phase 3)
+
+`make train` (after `make simulate`) trains gradient-boosted models on the synthetic history and
+batch-scores every account. **ML drives propensity/strategy only** — it never classifies the
+regulatory SMA/NPA bucket, never authorises a contact the compliance gate would block, and never
+escalates before the regulatory DPD floor. Every score carries SHAP-style **reason codes** written
+to the audit log; if a model is missing the engine falls back to rule-based `assign_bucket`.
+
+| Model | Task | Use |
+|---|---|---|
+| self_cure | classification | suppress spend on accounts that will pay anyway (cost lever) |
+| p2p | classification | core prioritisation (pay vs roll-forward) |
+| broken_ptp | classification | trust vs keep pressure on an open PTP |
+| expected_recovery | regression | legal vs settlement vs write-off for SMA-2/NPA |
+
+Governance: feature importance, a **fairness/bias report** (disparity check + excluded-feature
+assertion), drift, and **champion (rule) vs challenger (ML)** holdout uplift — all on the
+**Models & insights** console (`/insights`, role-gated). Models are versioned in a registry with
+metrics, training window, feature list, and a data hash; promotion/rollback is audited.
+
 ## Testing
 
 ```bash

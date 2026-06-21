@@ -10,6 +10,7 @@ import {
 } from '../components/primitives';
 import {
   useAccount,
+  useAccountScores,
   useManualAction,
   useRecordPayment,
   useUnmask,
@@ -72,6 +73,7 @@ export function AccountDetail() {
   const unmask = useUnmask(accountId);
   const action = useManualAction(accountId);
   const pay = useRecordPayment(accountId);
+  const mlScores = useAccountScores(accountId);
   const [payAmount, setPayAmount] = useState('');
   const [confirming, setConfirming] = useState<string | null>(null);
 
@@ -184,6 +186,33 @@ export function AccountDetail() {
               </div>
             </div>
           </div>
+
+          {/* ML scores + reason codes (Phase 3) */}
+          {mlScores.data && Object.keys(mlScores.data.scores).length > 0 && (
+            <div className="card">
+              <Eyebrow muted>Model scores &amp; reasons</Eyebrow>
+              <div className="mt-3 flex flex-col gap-3">
+                {Object.entries(mlScores.data.scores).map(([model, s]) => (
+                  <div key={model}>
+                    <div className="flex items-center justify-between text-sub">
+                      <span className="text-ink">{titleCase(model)}</span>
+                      <span className="mono text-ink">
+                        {model === 'expected_recovery' ? inr(s.score) : `${Math.round(s.score * 100)}%`}
+                      </span>
+                    </div>
+                    {s.reason_codes.slice(0, 2).map((r, i) => (
+                      <div key={i} className="text-mini text-muted">
+                        {r.direction === 'raises' ? '↑' : '↓'} {r.label}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 text-mini text-muted">
+                Propensity only — never overrides the regulatory bucket or compliance gate.
+              </div>
+            </div>
+          )}
 
           {/* Borrower rollup across facilities */}
           {data.facilities.length > 1 && (

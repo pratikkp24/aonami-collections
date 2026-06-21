@@ -3,12 +3,17 @@ import type {
   AccountDetail,
   AccountList,
   AuditItem,
+  AccountMlScores,
+  ChampionChallenger,
   CohortRow,
   ComplianceHold,
   ConnectorCatalogue,
   DlqEntry,
+  Fairness,
   GrievanceItem,
+  ImportanceItem,
   Metrics,
+  MlRegistryItem,
   NpaFormation,
   Operational,
   PolicyConfigFull,
@@ -258,6 +263,43 @@ export function useDlq() {
   return useQuery({
     queryKey: ['dlq', LENDER_ID, getActorId()],
     queryFn: () => http<{ items: DlqEntry[] }>(`/connectors/${LENDER_ID}/dlq`),
+    retry: false,
+  });
+}
+
+export function useMlRegistry() {
+  return useQuery({
+    queryKey: ['ml-registry', getActorId()],
+    queryFn: () => http<{ items: MlRegistryItem[] }>('/ml/registry'),
+    retry: false,
+  });
+}
+export function useChampionChallenger() {
+  return useQuery({
+    queryKey: ['ml-cc', LENDER_ID, getActorId()],
+    queryFn: () => http<ChampionChallenger>(`/ml/champion-challenger/${LENDER_ID}`),
+    retry: false,
+  });
+}
+export function useFairness() {
+  return useQuery({
+    queryKey: ['ml-fairness', LENDER_ID, getActorId()],
+    queryFn: () => http<Fairness>(`/ml/fairness/${LENDER_ID}`),
+    retry: false,
+  });
+}
+export function useImportance(model: string) {
+  return useQuery({
+    queryKey: ['ml-importance', model, getActorId()],
+    queryFn: () => http<{ importance: ImportanceItem[] }>(`/ml/importance/${model}`),
+    retry: false,
+  });
+}
+export function useAccountScores(accountId: string | undefined) {
+  return useQuery({
+    queryKey: ['ml-scores', accountId, getActorId()],
+    queryFn: () => http<AccountMlScores>(`/ml/scores/${accountId}`),
+    enabled: !!accountId,
     retry: false,
   });
 }

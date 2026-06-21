@@ -189,3 +189,45 @@ Branch `phase-2c-connectors`.
 Phase 2C out-of-scope (seams): full bureau/AA, more LMS adapters, real-time streaming sync,
 recording storage/transcription, ML scoring (Phase 3) — but the canonical event/payment stream is
 kept clean for training.
+
+---
+
+## Phase 3 — ML risk & next-best-action
+
+Branch `phase-3-ml`. `api/app/ml/` package, own `ml` Postgres schema.
+
+1. **Hard boundaries (structural, not comments).** ML drives the PROPENSITY/strategy layer only.
+   The regulatory SMA/NPA bucket (2A) stays deterministic; the compliance gate (2B) always has
+   final say; ML can only *reduce* contact (self-cure suppression) or re-tier `risk_bucket` — it
+   can never authorise a blocked contact or escalate before the DPD floor. `should_suppress` is
+   bounded to early buckets below the agency threshold; tests assert it.
+2. **Library** — scikit-learn `HistGradientBoosting` (GBT) instead of LightGBM/XGBoost to keep the
+   stack keyless/lightweight; drop-in later. **Reason codes** are a SHAP-style attribution
+   (global permutation importance × per-account feature deviation from the training mean); real
+   SHAP is a documented swap. Reason codes persist with the score and are written to the 2B audit
+   log (`ml_scored` event) so every treatment is explainable.
+3. **No protected features.** `EXCLUDED_FEATURES` (gender/religion/caste + proxies + PII) are
+   asserted absent from `FEATURE_COLUMNS` (`assert_no_protected_features`, tested). Region IS a
+   feature but the fairness report flags it (it shows 2.3× disparity on the synthetic data → the
+   bias check correctly fails; a real pipeline would drop/mitigate it — config seam).
+4. **Point-in-time correctness.** `features.py` uses only data dated `< as_of`; `labels.py` uses a
+   future window `>= as_of`. A leakage test asserts a future snapshot never changes as-of features.
+   Temporal (time-based) train/val split, never random.
+5. **Label windows** — self_cure: cured (`current`) within 21d with ≤1 contact; p2p: paid within
+   14d; broken_ptp: open-PTP not honoured within 14d; expected_recovery: amount recovered over 21d.
+6. **Registry** — small custom table (`model_registry`) + pickled artefacts (instead of MLflow) with
+   metrics, training window, feature list, and a data hash; `promoted`/`is_champion` flags; every
+   promotion audited. `MIN_ROWS=40` data-sufficiency floor; below it (or no model) the engine falls
+   back to rule-based `assign_bucket` (cold-start, also the permanent challenger baseline).
+7. **Champion/challenger** — a deterministic holdout split (configurable, default 20% control) plus
+   the demonstrable lever: the self-cure cohort's high cure rate at low contact → projected
+   contact-cost reduction. The holdout A/B on the *uniform* historical sim is near-noise and labelled
+   retrospective; a true online A/B (strategy branched per group during the sim) is a seam.
+8. **Drift** — mechanism in place (`drift_report`, PSI proxy vs training means); a scheduled job
+   would populate current population means (seam).
+9. **Models** — self_cure, p2p, broken_ptp (classification), expected_recovery (regression) are
+   trained; NBA channel/time is framed as response-propensity derived from p2p + engagement features
+   and the compliance-permitted channel set (full per-channel uplift/bandit is a Phase-3+ seam).
+
+Phase 3 out-of-scope (seams): deep learning/LLM, managed feature platform, auto-retraining triggers,
+online bandits, causal treatment-effect modelling beyond the holdout.

@@ -5,6 +5,7 @@ import { Loading } from './components/primitives';
 import { Accounts } from './features/Accounts';
 import { Compliance } from './features/Compliance';
 import { Connectors } from './features/Connectors';
+import { Insights } from './features/Insights';
 import { Showcase } from './features/Showcase';
 import { Strategy } from './features/Strategy';
 
@@ -28,6 +29,7 @@ export function App() {
             <Route path="strategy" element={<Strategy />} />
             <Route path="compliance" element={<Compliance />} />
             <Route path="connectors" element={<Connectors />} />
+            <Route path="insights" element={<Insights />} />
             <Route path="showcase" element={<Showcase />} />
           </Route>
         </Routes>

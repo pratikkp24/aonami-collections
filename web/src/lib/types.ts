@@ -285,3 +285,53 @@ export interface DlqEntry {
   error: string;
   retried: boolean;
 }
+
+// --- Phase 3 ML ---
+export interface MlRegistryItem {
+  model: string;
+  version: number;
+  task: string;
+  metrics: { auc?: number; mae?: number; base_rate?: number; n?: number };
+  data_hash: string;
+  is_champion: boolean;
+  promoted: boolean;
+  train_window: { from?: string; to?: string };
+}
+export interface ChampionChallenger {
+  holdout_pct: number;
+  cohort: string;
+  challenger_ml: { accounts: number; resolution_rate: number; avg_contacts: number; recovery: string };
+  champion_rule: { accounts: number; resolution_rate: number; avg_contacts: number; recovery: string };
+  self_cure_cohort: {
+    accounts: number;
+    cure_rate: number;
+    avg_contacts: number;
+    projected_contacts_saved: number;
+  };
+  uplift: {
+    resolution_rate_delta: number;
+    contacts_saved_per_account: number;
+    cohort_cost_reduction_pct: number;
+  };
+}
+export interface Fairness {
+  model: string;
+  ok: boolean;
+  threshold: number;
+  segments: Record<string, { means: Record<string, number>; disparity: number | null; flagged: boolean }>;
+  excluded_features: string[];
+}
+export interface ImportanceItem {
+  feature: string;
+  weight: number;
+}
+export interface ReasonCode {
+  feature: string;
+  label: string;
+  direction: string;
+  weight: number;
+}
+export interface AccountMlScores {
+  account_id: string;
+  scores: Record<string, { score: number; version: number; reason_codes: ReasonCode[] }>;
+}
