@@ -256,7 +256,9 @@ def operational(
         .where(Account.lender_id == lender_id)
         .group_by(Account.lifecycle_state)
     ).all()
-    counts = dict(lc)
+    counts: dict[LifecycleState | None, int] = {}
+    for state, n in lc:
+        counts[state] = n
     kept = counts.get(LifecycleState.ptp_kept, 0)
     broken = counts.get(LifecycleState.ptp_broken, 0)
     open_ptp = counts.get(LifecycleState.ptp_open, 0)
