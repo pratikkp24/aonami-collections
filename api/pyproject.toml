@@ -39,7 +39,13 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "C4", "SIM"]
-ignore = ["B008"]  # FastAPI Depends() in defaults
+ignore = [
+    "B008",   # FastAPI Depends() in defaults
+    "UP042",  # str+Enum is intentional (stable .value for ORM/JSON); not switching to StrEnum
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["C408"]
 
 [tool.black]
 line-length = 100
