@@ -67,3 +67,48 @@ marketing workspace but this is an Aonami product, so it lives in the Aonami nei
 - ML risk scoring — `assign_bucket()` is the single swap point.
 - Auth/SSO, data-residency infra, field-agent app, legal e-court/SARFAESI — out of scope (§16).
 - Multi-tenant isolation is `lender_id` scoping only.
+
+---
+
+## Phase 2A — Indian delinquency regime + flow analytics
+
+Locked choices and assumptions (branch `phase-2a-delinquency-analytics`).
+
+1. **Delinquency regime** — RBI SMA/NPA: `current(0) · sma_0(1-30) · sma_1(31-60) · sma_2(61-90)
+   · npa(>90)`. NPA sub-class by time-in-NPA: `sub_standard(<12mo) · doubtful(≥12mo) · loss`.
+   Thresholds are per-product (`product_config`), default 30/60/90. Pure logic in
+   `engine/delinquency.py`; the legacy `risk_bucket` is retained as a secondary propensity signal
+   that still feeds `assign_bucket` (the ML seam).
+2. **DPD basis** — measured from `delinquency_since` (the oldest-unpaid-due anchor), computed at
+   day-end as `snapshot_date - delinquency_since`. Set at ingest to `today - dpd`; advanced ~30d on
+   a partial cure; cleared on full payment. (A full amortization schedule is a later seam.)
+3. **Borrower-level classification** — accounts belong to a `borrower` (grouped at ingest by
+   `borrower_ref`, else by phone). The day-end stamps every facility with the borrower's WORST
+   facility bucket; `borrower.worst_bucket` holds the rollup.
+4. **Cure asymmetry** — `recompute_bucket` is the fixpoint: SMA de-escalates with DPD; an NPA
+   upgrades to current ONLY on full clearance (`outstanding == 0`); a partial payment never
+   upgrades an NPA; `written_off` is sticky.
+5. **Day-end job** (`services/dayend.py`) — idempotent (recompute is a fixpoint; snapshot is
+   delete-by-date then insert). It does NOT reset the per-day flags (`paid_today`/`contacted_today`)
+   — those reset at the next calendar day's first cycle — so re-running a date is identical.
+   Classification is an EOD batch whose buckets feed the *next* day's cycles (a realistic 1-day lag).
+6. **Ladder selection now keys off `delinquency_bucket`** (not `risk_bucket`). DB-driven via
+   `strategy_rungs.delinquency_bucket`. Default intensity: current/sma_0 digital → sma_1 + voice/call
+   → sma_2 field + pre-legal → npa agent/agency/legal (digital suppressed). The pure engine signature
+   is unchanged; only the resolver/cycle pick the ladder by bucket.
+7. **`account_state_daily`** is the analytics spine and future ML training set — one row per account
+   per day. All flow metrics derive from comparing snapshots.
+8. **Analytics assumptions** — NPA-formation is summed across *consecutive* snapshots (counts each
+   account's first NPA crossing once), not just first-vs-last. **Net NPA** uses an assumed provision
+   coverage ratio of **50%** (`DEFAULT_PROVISION_COVERAGE`), documented in `analytics.py`. PTP
+   fulfilment is computed from the `lifecycle_state` (kept vs broken) resolved across days, not a
+   single snapshot row.
+9. **Simulation replays from a clean start** — the harness clears ingest-time opening buckets before
+   the first day-end so accounts classify non-stickily from their start-date DPD and genuinely roll
+   forward (producing real NPA formation), rather than being locked NPA by the back-dated seed.
+10. **Seeder reuses a stable lender id** (keeps the Lender row on re-seed) so the UI's hardcoded
+    `LENDER_ID = 1` keeps working.
+
+Phase 2A out-of-scope (later phases, seams left): compliance/audit hardening (2B), real
+connectors/telephony/NACH/LMS (2C), ML scoring (3). The `account_state_daily` table is the
+designated feed for the future ML model; `assign_bucket` remains the swap point.

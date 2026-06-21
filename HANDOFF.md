@@ -34,6 +34,29 @@ raw-literal check.
 
 ---
 
+## 2b. Phase 2A additions (delinquency regime + flow analytics)
+
+Branch `phase-2a-delinquency-analytics`. Builds on everything above.
+
+- **RBI delinquency engine** (`engine/delinquency.py`, pure): SMA/NPA buckets, DPD from the
+  oldest-unpaid-due anchor, NPA cure asymmetry, borrower worst-status stamping. 21 unit tests.
+- **New tables**: `borrowers`, `product_config`, **`account_state_daily`** (the analytics spine —
+  one row per account per day). `accounts` gained delinquency/lifecycle columns. Migration
+  `b79e48227c6b`.
+- **Day-end job** (`services/dayend.py`): idempotent EOD classification + snapshot; borrower-level
+  worst-stamp; PTP kept/broken lifecycle.
+- **Ladders now key off `delinquency_bucket`** (not `risk_bucket`), DB-driven + editable.
+- **Flow analytics** (`services/analytics.py` + `/analytics/{lender}/…`): roll rates, transition
+  matrix, cure rates, NPA formation, recovery by bucket, operational (contact + PTP), cohorts,
+  GNPA/NNPA. New **Flow analytics** UI page (funnel, heatmap, cohort curves, bucket KPIs with
+  benchmark flags). Charts are code-split (main bundle 605kB → 233kB).
+- **Verified**: `make seed && make simulate` populates 31 days of snapshots with real roll-forward,
+  cure, and ~8% NPA formation / ~16% GNPA; borrower NPA stamping visible in the UI. 68 backend
+  tests green; ruff + mypy + web build/lint clean.
+
+Phase 2A out of scope (seams left): compliance/audit hardening (2B), real connectors/telephony/
+NACH/LMS (2C), ML scoring (3). `account_state_daily` is the designated ML training feed.
+
 ## 3. Repo map
 
 ```

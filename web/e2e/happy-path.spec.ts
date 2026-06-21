@@ -26,3 +26,12 @@ test('dashboard → account → escalation timeline', async ({ page }) => {
   // Unmask is audit-gated.
   await expect(page.getByRole('button', { name: /Unmask PII/ })).toBeVisible();
 });
+
+test('flow analytics renders roll rates, flow board and cohorts', async ({ page }) => {
+  await page.goto('/flow');
+  await expect(page.getByText('Collections flow')).toBeVisible();
+  await expect(page.getByText('Flow board — roll-forward & cure')).toBeVisible();
+  await expect(page.getByText('Bucket transition matrix')).toBeVisible();
+  await expect(page.getByText('Vintage cohort curves')).toBeVisible();
+  await expect(page.getByText('Gross NPA')).toBeVisible();
+});
