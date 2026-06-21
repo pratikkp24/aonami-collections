@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.api import accounts, lenders, metrics, sim
+from app.api import accounts, analytics, lenders, metrics, sim
 from app.core.config import settings
 from app.core.logging import configure_logging
 
@@ -57,4 +57,5 @@ def health() -> dict:
 app.include_router(lenders.router)
 app.include_router(accounts.router)
 app.include_router(metrics.router)
+app.include_router(analytics.router)
 app.include_router(sim.router)

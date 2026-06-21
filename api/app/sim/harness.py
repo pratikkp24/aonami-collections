@@ -13,13 +13,13 @@ import argparse
 import random
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
-from app.engine.enums import Status
+from app.engine.enums import DelinquencyBucket, Status
 from app.models import Account, AccountStateDaily
 from app.providers.mock import MockProvider
 from app.services.cycle import CycleSummary, run_cycle
@@ -42,6 +42,19 @@ def run_simulation(db: Session, days: int = 30) -> dict:
     ticks = 0
     now = start
     last_day = now.date()
+
+    # Replay from a clean start: clear the ingest-time opening buckets so the first day-end
+    # classifies non-stickily from each account's DPD as-of the simulation start. Accounts then
+    # genuinely roll forward (and NPA stickiness develops naturally), producing real formation.
+    db.execute(
+        update(Account).values(
+            facility_bucket=DelinquencyBucket.current,
+            delinquency_bucket=DelinquencyBucket.current,
+            npa_since=None,
+            npa_class=None,
+        )
+    )
+    db.commit()
 
     # Opening classification so the first day's cycles see correct buckets.
     run_day_end(db, last_day)
