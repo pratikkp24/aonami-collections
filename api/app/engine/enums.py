@@ -48,6 +48,53 @@ class Outcome(str, Enum):
     blocked = "blocked"
 
 
+class DelinquencyBucket(str, Enum):
+    """RBI SMA/NPA delinquency regime (Phase 2A). Ordered worst-last for comparison."""
+
+    current = "current"
+    sma_0 = "sma_0"
+    sma_1 = "sma_1"
+    sma_2 = "sma_2"
+    npa = "npa"
+    written_off = "written_off"
+
+
+class NpaClass(str, Enum):
+    """Sub-classification within NPA, by time-in-NPA."""
+
+    sub_standard = "sub_standard"  # NPA up to 12 months
+    doubtful = "doubtful"  # 12+ months
+    loss = "loss"  # identified as loss
+
+
+class LifecycleState(str, Enum):
+    """Orthogonal lifecycle events — NOT folded into the delinquency bucket."""
+
+    penal_charged = "penal_charged"
+    ptp_open = "ptp_open"
+    ptp_kept = "ptp_kept"
+    ptp_broken = "ptp_broken"
+    restructured = "restructured"
+    ots_offered = "ots_offered"
+    ots_settled = "ots_settled"
+
+
+# Severity order for worst-status stamping (index = severity; higher is worse).
+DELINQUENCY_SEVERITY: dict[DelinquencyBucket, int] = {
+    DelinquencyBucket.current: 0,
+    DelinquencyBucket.sma_0: 1,
+    DelinquencyBucket.sma_1: 2,
+    DelinquencyBucket.sma_2: 3,
+    DelinquencyBucket.npa: 4,
+    DelinquencyBucket.written_off: 5,
+}
+
+# Buckets where routine digital nudging is suppressed (legal/settlement/agency path).
+NPA_FAMILY: frozenset[DelinquencyBucket] = frozenset(
+    {DelinquencyBucket.npa, DelinquencyBucket.written_off}
+)
+
+
 # Channels that actually place a direct borrower contact (consume the daily contact cap).
 CONTACTFUL_CHANNELS: frozenset[Channel] = frozenset(
     {Channel.whatsapp, Channel.sms, Channel.voicebot, Channel.agent_call}

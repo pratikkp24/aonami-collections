@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from .enums import Channel, Outcome, RiskBucket, Status
+from .enums import Channel, DelinquencyBucket, Outcome, RiskBucket, Status
 
 
 @dataclass(frozen=True)
@@ -59,6 +59,10 @@ class EngineAccount:
     ptp_date: datetime | None = None
     contacts_today: int = 0
     attempts: tuple[EngineAttempt, ...] = field(default_factory=tuple)
+    # Phase 2A: the RBI delinquency bucket now drives ladder selection (when set).
+    # risk_bucket remains a secondary propensity signal. Optional so Phase-1 callers/tests
+    # that only set risk_bucket keep working unchanged.
+    delinquency_bucket: DelinquencyBucket | None = None
 
 
 @dataclass(frozen=True)

@@ -34,7 +34,9 @@ def _ensure_database() -> None:
             conn.execute(f'CREATE DATABASE "{TEST_DB}"')
 
 
-@pytest.fixture(scope="session", autouse=True)
+# NOTE: not autouse — pure-engine tests (test_engine, test_delinquency) must run with no DB.
+# Only db/client fixtures depend on this, so the test database is touched only when needed.
+@pytest.fixture(scope="session")
 def _schema():
     _ensure_database()
     import app.models  # noqa: F401
@@ -48,7 +50,7 @@ def _schema():
 
 
 @pytest.fixture()
-def db():
+def db(_schema):
     engine = create_engine(TEST_URL, future=True)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     session = TestingSession()
@@ -60,7 +62,7 @@ def db():
 
 
 @pytest.fixture()
-def client():
+def client(_schema):
     from app.main import app
 
     return TestClient(app)

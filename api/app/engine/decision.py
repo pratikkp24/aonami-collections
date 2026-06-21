@@ -125,6 +125,11 @@ def decide_next_action(
     # --- Rule 5: no prior attempt -> first rung of the bucket ladder (via gate) -----------
     if last is None:
         rung0 = ladder[0]
+        bucket_label = (
+            account.delinquency_bucket.value
+            if account.delinquency_bucket is not None
+            else account.risk_bucket.value
+        )
         return apply_gate(
             channel=rung0.channel,
             account=account,
@@ -132,7 +137,7 @@ def decide_next_action(
             config=config,
             base_reason=(
                 f"First touch — opening on {rung0.channel.value} "
-                f"(rung 0, {account.risk_bucket.value} ladder)"
+                f"(rung 0, {bucket_label} ladder)"
             ),
             rung_index=0,
         )
