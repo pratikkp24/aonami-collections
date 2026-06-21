@@ -11,6 +11,8 @@ from decimal import Decimal
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.compliance.enums import GateOutcome
+from app.compliance.gate import ComplianceGate
 from app.core.logging import get_logger, new_correlation_id
 from app.engine import Channel, EngineAccount, EngineAttempt, Outcome, decide_next_action
 from app.engine.decision import (
@@ -29,7 +31,21 @@ from .strategy import StrategyResolver
 log = get_logger("cycle")
 
 PTP_DEFAULT_DAYS = 3
+GATE_HOLD_HOURS = 12
 SWEEPABLE = (Status.active, Status.promise_to_pay, Status.partially_paid)
+
+# Lightweight female-name heuristic for the female-borrower rule (real systems carry gender).
+_FEMALE_FIRST = frozenset(
+    {
+        "priya", "sneha", "anjali", "pooja", "kavya", "divya", "meera", "ananya", "ritu",
+        "neha", "shreya", "isha", "swati", "tanvi", "komal", "nisha", "payal", "sunita",
+        "bhavna", "lakshmi",
+    }
+)
+
+
+def is_female_borrower(name: str) -> bool:
+    return (name or "").strip().split(" ")[0].lower() in _FEMALE_FIRST
 
 
 @dataclass
@@ -49,7 +65,7 @@ class CycleSummary:
         self.by_channel[key] = self.by_channel.get(key, 0) + n
 
 
-def to_engine_account(account: Account) -> EngineAccount:
+def to_engine_account(account: Account, consent_whatsapp: bool | None = None) -> EngineAccount:
     return EngineAccount(
         account_id=account.account_id,
         risk_bucket=account.risk_bucket,
@@ -57,7 +73,9 @@ def to_engine_account(account: Account) -> EngineAccount:
         dpd=account.dpd,
         outstanding=account.outstanding or Decimal(0),
         status=account.status,
-        consent_whatsapp=account.consent_whatsapp,
+        consent_whatsapp=(
+            account.consent_whatsapp if consent_whatsapp is None else consent_whatsapp
+        ),
         dnd=account.dnd,
         ptp_date=account.ptp_date,
         contacts_today=account.contacts_today,
@@ -99,6 +117,7 @@ def process_account(
     db: Session,
     account: Account,
     resolver: StrategyResolver,
+    gate: ComplianceGate,
     provider: ChannelProvider,
     now: datetime,
     summary: CycleSummary,
@@ -106,7 +125,10 @@ def process_account(
     _reset_cap_if_new_day(account, now)
 
     ladder = resolver.ladder(account.delinquency_bucket)
-    decision = decide_next_action(to_engine_account(account), now, resolver.config, ladder)
+    # Consent is sourced through the compliance interface, not the loan table.
+    wa_consent = gate.has_consent(account.borrower_id, Channel.whatsapp, account)
+    eng = to_engine_account(account, consent_whatsapp=wa_consent)
+    decision = decide_next_action(eng, now, resolver.config, ladder)
     summary.considered += 1
 
     # Always persist the decision (the audit trail).
@@ -142,6 +164,39 @@ def process_account(
             )
         else:
             summary.waited += 1
+        return
+
+    # --- authoritative compliance gate (Phase 2B) — the single authority before any dispatch ---
+    verdict = gate.evaluate(
+        channel=decision.channel,
+        borrower_id=account.borrower_id,
+        now=now,
+        account=account,
+        contacts_today=account.contacts_today,
+        female_borrower=is_female_borrower(account.borrower_name),
+        female_agent_available=True,  # the dialer routes to a female agent (sim assumption)
+    )
+    if verdict.outcome != GateOutcome.allow:
+        drow.outcome = Outcome.deferred if verdict.outcome == GateOutcome.defer else Outcome.blocked
+        drow.compliance_block = verdict.code
+        drow.reason = f"{decision.reason}; gate: {verdict.reason}"
+        account.next_run_at = (
+            verdict.deferred_until
+            if verdict.deferred_until and verdict.deferred_until > now
+            else now + timedelta(hours=GATE_HOLD_HOURS)
+        )
+        summary.deferred_blocked += 1
+        audit(
+            db,
+            event="action_blocked" if verdict.outcome == GateOutcome.block else "action_deferred",
+            lender_id=account.lender_id,
+            account_id=account.account_id,
+            detail={
+                "block": verdict.code,
+                "reason": verdict.reason,
+                "channel": decision.channel.value,
+            },
+        )
         return
 
     # --- immediate, contactful action -> dispatch via provider ---
@@ -219,14 +274,19 @@ def run_cycle(
 
     accounts = db.scalars(stmt).all()
 
-    # Group resolvers per lender to avoid reloading strategy each account.
+    # Group resolvers + compliance gates per lender to avoid reloading per account.
     resolvers: dict[int, StrategyResolver] = {}
+    gates: dict[int, ComplianceGate] = {}
     for account in accounts:
         resolver = resolvers.get(account.lender_id)
         if resolver is None:
             resolver = StrategyResolver(db, account.lender_id)
             resolvers[account.lender_id] = resolver
-        process_account(db, account, resolver, provider, now, summary)
+        gate = gates.get(account.lender_id)
+        if gate is None:
+            gate = ComplianceGate(db, account.lender_id)
+            gates[account.lender_id] = gate
+        process_account(db, account, resolver, gate, provider, now, summary)
 
     db.commit()
     log.info(

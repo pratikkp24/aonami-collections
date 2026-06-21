@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
+from app.compliance.models import PolicyConfig
 from app.core.db import get_db
 from app.engine import DelinquencyBucket
 from app.engine.ladders import default_delinquency_ladder
@@ -40,6 +41,9 @@ def _seed_strategy(db: Session, lender_id: int) -> None:
             )
     for product in DEFAULT_PRODUCTS:
         db.add(ProductConfig(lender_id=lender_id, product=product))
+    # Phase 2B: default compliance policy (the gate falls back to defaults if absent).
+    if db.get(PolicyConfig, lender_id) is None:
+        db.add(PolicyConfig(lender_id=lender_id))
 
 
 @router.post("/lenders", response_model=LenderOut, status_code=201)

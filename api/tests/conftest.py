@@ -39,10 +39,11 @@ def _ensure_database() -> None:
 @pytest.fixture(scope="session")
 def _schema():
     _ensure_database()
+    from sqlalchemy import text
+
     import app.compliance.models  # noqa: F401 — register compliance-schema tables
     import app.models  # noqa: F401
     from app.core.db import Base
-    from sqlalchemy import text
 
     engine = create_engine(TEST_URL, future=True)
     with engine.begin() as conn:

@@ -7,6 +7,14 @@ import random
 
 from sqlalchemy import delete
 
+from app.compliance.models import (
+    AuditEntry,
+    ConsentEntry,
+    DataSubjectRequest,
+    Grievance,
+    PolicyConfig,
+    Recording,
+)
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
@@ -103,6 +111,16 @@ def _wipe_children(db, lender_id: int) -> None:
     db.execute(delete(StrategyRung).where(StrategyRung.lender_id == lender_id))
     db.execute(delete(ProductConfig).where(ProductConfig.lender_id == lender_id))
     db.execute(delete(ComplianceConfigRow).where(ComplianceConfigRow.lender_id == lender_id))
+    # Phase 2B compliance data (own schema).
+    db.execute(delete(AuditEntry).where(AuditEntry.lender_id == lender_id))
+    db.execute(delete(Grievance).where(Grievance.lender_id == lender_id))
+    db.execute(delete(DataSubjectRequest).where(DataSubjectRequest.lender_id == lender_id))
+    db.execute(delete(Recording).where(Recording.lender_id == lender_id))
+    db.execute(delete(PolicyConfig).where(PolicyConfig.lender_id == lender_id))
+    # consent is keyed by borrower; clear all for this lender's borrowers via subquery.
+    borrower_ids = [b.id for b in db.query(Borrower).filter(Borrower.lender_id == lender_id).all()]
+    if borrower_ids:
+        db.execute(delete(ConsentEntry).where(ConsentEntry.borrower_id.in_(borrower_ids)))
     db.commit()
 
 
@@ -131,6 +149,7 @@ def seed(reset: bool = True) -> int:
                 )
         for product in PRODUCTS:
             db.add(ProductConfig(lender_id=lender.id, product=product))
+        db.add(PolicyConfig(lender_id=lender.id))  # Phase 2B default policy
         db.commit()
 
         rows = _synth_rows(rng)
