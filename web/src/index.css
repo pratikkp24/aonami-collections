@@ -1,0 +1,398 @@
+@import url('https://fonts.googleapis.com/css2?family=Khand:wght@500;600;700&family=Manrope:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---- Design tokens as CSS variables (mirror of src/design/tokens.ts) ---- */
+:root {
+  --blue: #0e32e8;
+  --indigo: #043edb;
+  --light-blue: #8fa7ff;
+  --lavender: #8a9bef;
+  --glow-soft: rgba(14, 50, 232, 0.18);
+  --glow-faint: rgba(14, 50, 232, 0.08);
+
+  --white: #ffffff;
+  --cloud: #f4f4f6;
+  --pill: #e8e8ea;
+  --line: #c9cbd2;
+  --muted: #6b7280;
+  --soft-black: #111217;
+  --ink: #090a0f;
+
+  --success: #16a34a;
+  --success-bg: #e7f6ec;
+  --warning: #b45309;
+  --warning-bg: #fef3c7;
+  --error: #dc2626;
+  --error-bg: #fceaea;
+
+  --display: 'Khand', 'Manrope', sans-serif;
+  --body: 'Manrope', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--cloud);
+    color: var(--ink);
+    font-family: var(--body);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono {
+    font-family: var(--mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  /* Typography (§4) */
+  .h-page {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 28px;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+  }
+  .h-card {
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: 18px;
+    line-height: 1.2;
+  }
+  .eyebrow {
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--blue);
+  }
+  .eyebrow-muted {
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 11px;
+    line-height: 1;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  .kpi-num {
+    font-family: var(--display);
+    font-weight: 600;
+    /* §4 spec is 56/40; clamped so long INR crore values stay inside the card. */
+    font-size: clamp(30px, 2.7vw, 48px);
+    line-height: 1;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Cards (§5) */
+  .card {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 24px;
+  }
+  .card-flat {
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    overflow: hidden;
+  }
+  .card-hover {
+    transition: all 0.25s ease;
+  }
+  .card-hover:hover {
+    border-color: var(--blue);
+    box-shadow: 0 10px 30px -12px var(--glow-soft);
+    transform: translateY(-1px);
+  }
+
+  /* App shell grid (§5) — kept in CSS so component code stays literal-free */
+  .app-shell {
+    display: grid;
+    grid-template-columns: 240px 1fr;
+    min-height: 100vh;
+  }
+  @media (max-width: 1024px) {
+    .app-shell {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  /* Buttons (§6) */
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    border-radius: 999px;
+    padding: 10px 18px;
+    font: 600 13px/1 var(--body);
+    letter-spacing: 0.01em;
+    border: 1px solid transparent;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .btn-sm {
+    padding: 7px 13px;
+    font-size: 12px;
+  }
+  .btn-icon {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+  .btn-primary {
+    background: var(--soft-black);
+    color: var(--white);
+  }
+  .btn-primary:hover {
+    opacity: 0.92;
+  }
+  .btn-blue {
+    background: var(--blue);
+    color: var(--white);
+  }
+  .btn-blue:hover {
+    background: var(--indigo);
+  }
+  .btn-outline {
+    background: var(--white);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  .btn-outline:hover {
+    border-color: var(--blue);
+  }
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:hover {
+    background: var(--cloud);
+  }
+  .btn-danger {
+    background: var(--white);
+    color: var(--error);
+    border-color: var(--line);
+  }
+  .btn-danger:hover {
+    border-color: var(--error);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  /* Chips (§6) */
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 22px;
+    padding: 0 10px;
+    border-radius: 999px;
+    font: 600 11px/1 var(--body);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    white-space: nowrap;
+  }
+  .chip-blue {
+    background: var(--glow-faint);
+    color: var(--blue);
+  }
+  .chip-success {
+    background: var(--success-bg);
+    color: var(--success);
+  }
+  .chip-warning {
+    background: var(--warning-bg);
+    color: var(--warning);
+  }
+  .chip-error {
+    background: var(--error-bg);
+    color: var(--error);
+  }
+  .chip-grey {
+    background: var(--pill);
+    color: var(--ink);
+  }
+
+  /* Filter pill (§6) */
+  .chip-btn {
+    height: 32px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font: 600 12.5px var(--body);
+    background: var(--white);
+    border: 1px solid var(--line);
+    color: var(--ink);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+  }
+  .chip-btn.active {
+    background: var(--soft-black);
+    color: var(--white);
+    border-color: var(--soft-black);
+  }
+  .chip-btn .cnt {
+    font: 500 11px var(--mono);
+    color: var(--muted);
+    margin-left: 6px;
+  }
+  .chip-btn.active .cnt {
+    color: rgba(255, 255, 255, 0.7);
+  }
+
+  /* Status dots (§6) */
+  .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    display: inline-block;
+  }
+  .dot-blue {
+    background: var(--blue);
+    box-shadow: 0 0 0 3px var(--glow-faint);
+  }
+  .dot-red {
+    background: var(--error);
+    box-shadow: 0 0 0 3px var(--error-bg);
+  }
+  .dot-green {
+    background: var(--success);
+    box-shadow: 0 0 0 3px var(--success-bg);
+  }
+  .dot-grey {
+    background: var(--muted);
+    box-shadow: 0 0 0 3px var(--pill);
+  }
+  .dot-amber {
+    background: var(--warning);
+    box-shadow: 0 0 0 3px var(--warning-bg);
+  }
+
+  /* Inputs */
+  .pill-input {
+    height: 36px;
+    background: var(--white);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 0 14px;
+    font: 400 13px var(--body);
+    color: var(--ink);
+    outline: none;
+  }
+  .pill-input:focus {
+    border-color: var(--blue);
+  }
+  .search {
+    height: 38px;
+    background: var(--cloud);
+    border: 1px solid transparent;
+    border-radius: 999px;
+    padding: 0 16px;
+    font: 400 13px var(--body);
+    outline: none;
+    width: 100%;
+  }
+  .search:focus {
+    border-color: var(--blue);
+    background: var(--white);
+  }
+
+  /* Tables (§6) */
+  .tbl {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .tbl thead th {
+    font: 600 11px var(--body);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--muted);
+    text-align: left;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tbl tbody td {
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 13.5px;
+    vertical-align: middle;
+  }
+  .tbl tbody tr:last-child td {
+    border-bottom: none;
+  }
+  .tbl tbody tr.list-row {
+    cursor: pointer;
+  }
+  .tbl tbody tr.list-row:hover {
+    background: var(--cloud);
+  }
+  .tbl .right {
+    text-align: right;
+  }
+
+  /* Tabs (underline) */
+  .tab {
+    padding: 10px 2px;
+    font: 600 13px var(--body);
+    color: var(--muted);
+    border-bottom: 2px solid transparent;
+    cursor: pointer;
+  }
+  .tab.active {
+    color: var(--ink);
+    border-bottom-color: var(--blue);
+  }
+
+  /* Live pulse (§6) */
+  .live-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--success);
+    display: inline-block;
+  }
+  .live-dot-pulse {
+    animation: live-pulse 1.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  }
+  @keyframes live-pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
+    }
+    70% {
+      box-shadow: 0 0 0 7px rgba(22, 163, 74, 0);
+    }
+    100% {
+      box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot-pulse {
+    animation: none;
+  }
+}
