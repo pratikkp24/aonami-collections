@@ -30,9 +30,7 @@ export function Shell() {
       {/* Sidebar */}
       <aside className="sticky top-0 flex h-screen flex-col border-r border-line bg-white">
         <div className="flex items-center gap-3 px-6 py-5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-soft-black text-white">
-            <span className="font-display text-lead leading-none">A</span>
-          </div>
+          <img src="/aonami-mark.svg" alt="Aonami" className="h-8 w-8" />
           <div>
             <div className="font-display text-lead leading-none text-ink">Collections</div>
             <div className="eyebrow-muted mt-1">By Aonami</div>
