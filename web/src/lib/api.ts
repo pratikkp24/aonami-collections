@@ -5,13 +5,16 @@ import type {
   AuditItem,
   CohortRow,
   ComplianceHold,
+  GrievanceItem,
   Metrics,
   NpaFormation,
   Operational,
+  PolicyConfigFull,
   RecoveryRow,
   RollRates,
   Strategy,
   TransitionMatrix,
+  UserItem,
 } from './types';
 
 /** Single-tenant demo: the seeder creates lender id 1. */
@@ -19,9 +22,22 @@ export const LENDER_ID = 1;
 
 const BASE = '/api';
 
+/** Minimal actor identity (Phase 2B): the selected demo user id, sent as X-Actor-User. */
+export function getActorId(): string | null {
+  return localStorage.getItem('actorUserId');
+}
+export function setActorId(id: string | null): void {
+  if (id) localStorage.setItem('actorUserId', id);
+  else localStorage.removeItem('actorUserId');
+}
+
 async function http<T>(path: string, init?: RequestInit): Promise<T> {
+  const actor = getActorId();
   const res = await fetch(`${BASE}${path}`, {
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      ...(actor ? { 'X-Actor-User': actor } : {}),
+    },
     ...init,
   });
   if (!res.ok) {
@@ -140,6 +156,80 @@ export function useComplianceHolds() {
   return useQuery({
     queryKey: ['compliance', LENDER_ID],
     queryFn: () => http<{ items: ComplianceHold[] }>(`/compliance/${LENDER_ID}`),
+  });
+}
+
+// --- Phase 2B compliance console ---
+export function useAuditVerify() {
+  return useQuery({
+    queryKey: ['audit-verify', LENDER_ID],
+    queryFn: () => http<{ ok: boolean; count: number; broken_at?: number }>(
+      `/audit/verify?lender_id=${LENDER_ID}`,
+    ),
+  });
+}
+
+export function useDemoUsers() {
+  return useQuery({
+    queryKey: ['demo-users', LENDER_ID],
+    queryFn: () => http<{ users: Record<string, number> }>(
+      `/compliance/users/seed/${LENDER_ID}`,
+      { method: 'POST' },
+    ),
+  });
+}
+
+export function useGrievances() {
+  return useQuery({
+    queryKey: ['grievances', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: GrievanceItem[] }>(`/compliance/grievances/${LENDER_ID}`),
+    retry: false,
+  });
+}
+
+export function useResolveGrievance() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: number) =>
+      http(`/compliance/grievances/${id}/resolve`, { method: 'POST' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['grievances'] }),
+  });
+}
+
+export function usePolicy() {
+  return useQuery({
+    queryKey: ['policy', LENDER_ID, getActorId()],
+    queryFn: () => http<PolicyConfigFull>(`/compliance/policy/${LENDER_ID}`),
+    retry: false,
+  });
+}
+
+export function useUpdatePolicy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Partial<PolicyConfigFull>) =>
+      http(`/compliance/policy/${LENDER_ID}`, { method: 'PUT', body: JSON.stringify(body) }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['policy'] }),
+  });
+}
+
+export function useUsers() {
+  return useQuery({
+    queryKey: ['users', LENDER_ID, getActorId()],
+    queryFn: () => http<{ items: UserItem[] }>(`/compliance/users/${LENDER_ID}`),
+    retry: false,
+  });
+}
+
+export function useReport(kind: 'rbi-pack' | 'exception', from: string, to: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['report', kind, LENDER_ID, getActorId()],
+    queryFn: () =>
+      http<Record<string, unknown>>(
+        `/compliance/reports/${LENDER_ID}/${kind}?date_from=${from}&date_to=${to}`,
+      ),
+    enabled,
+    retry: false,
   });
 }
 

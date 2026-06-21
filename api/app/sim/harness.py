@@ -31,12 +31,52 @@ TICKS_PER_DAY = 4
 TICK = timedelta(hours=24 // TICKS_PER_DAY)
 
 
+def _seed_compliance_events(db: Session, now: datetime) -> None:
+    """Generate grievances (holds) + WhatsApp consent withdrawals so the gate behaviours — agent
+    escalation blocked under a hold, channel blocked on withdrawal — are demoable in the sim."""
+    from app.compliance import services
+    from app.compliance.rbac import seed_users
+    from app.engine.enums import Channel
+    from app.models import Account, Borrower
+
+    lender_id = db.scalar(select(Account.lender_id))
+    if lender_id is None:
+        return
+    officer = seed_users(db, lender_id).get("compliance_officer")
+    db.commit()
+
+    # High-DPD borrowers headed for agency/legal — a grievance hold should block that escalation.
+    high = db.scalars(
+        select(Borrower)
+        .join(Account, Account.borrower_id == Borrower.id)
+        .where(Account.lender_id == lender_id, Account.dpd >= 50)
+        .limit(6)
+    ).all()
+    for b in high:
+        services.raise_grievance(
+            db, lender_id=lender_id, borrower_id=b.id, channel="phone",
+            category="harassment", actor_id=officer, now=now,
+        )
+
+    # A handful withdraw WhatsApp consent — the channel must be blocked immediately.
+    withdrawers = db.scalars(
+        select(Borrower).where(Borrower.lender_id == lender_id).limit(20)
+    ).all()[10:16]
+    for b in withdrawers:
+        services.withdraw_consent(
+            db, lender_id=lender_id, borrower_id=b.id, channel=Channel.whatsapp,
+            purpose="collections", actor_id=officer, now=now,
+        )
+
+
 def run_simulation(db: Session, days: int = 30) -> dict:
     rng = random.Random(settings.mock_seed)
     provider = MockProvider(rng=rng)
 
     end = datetime.now().replace(microsecond=0)
     start = end - timedelta(days=days)
+
+    _seed_compliance_events(db, start)
 
     total = CycleSummary(now=start)
     ticks = 0

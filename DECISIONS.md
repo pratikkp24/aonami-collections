@@ -112,3 +112,43 @@ Locked choices and assumptions (branch `phase-2a-delinquency-analytics`).
 Phase 2A out-of-scope (later phases, seams left): compliance/audit hardening (2B), real
 connectors/telephony/NACH/LMS (2C), ML scoring (3). The `account_state_daily` table is the
 designated feed for the future ML model; `assign_bucket` remains the swap point.
+
+---
+
+## Phase 2B — Bounded Compliance & Audit service
+
+Branch `phase-2b-compliance-audit`.
+
+1. **Bounded service** — new `api/app/compliance/` package with its own `compliance` Postgres
+   schema, own router, own interface (`ComplianceGate`). The engine/cycle never read compliance
+   tables directly; they call `ComplianceGate.evaluate(...)` and `has_consent(...)`. This is the
+   extraction seam and the separation-of-duties boundary.
+2. **ComplianceGate is the authority.** The pure engine keeps its fast pre-filter (for parity with
+   Phase-1 tests), but the cycle calls the DB-backed gate before *every* dispatch and enforces its
+   verdict (allow/defer/block). Checks (§4 order): third-party, consent (ledger), DND, quiet-date,
+   calling window, grievance hold, female-agent, frequency cap. **Every evaluation is audited.**
+3. **Consent** is sourced through the gate interface. The gate reads the consent *ledger* (latest
+   entry per borrower+channel+purpose); with no ledger entry it bridges to the Phase-1
+   `consent_whatsapp` flag (WhatsApp) / opt-in-off (email) / transactional-on (sms/voice/legal).
+   A WhatsApp withdrawal makes the engine fall back to SMS (not a hard block) — per spec.
+4. **Tamper-evident audit log** — `compliance.audit_log`, append-only, per-lender hash chain
+   (`entry_hash = SHA256(prev_hash + canonical_payload)`). `services/audit.py` bridges all Phase-1
+   call sites into it; the Phase-1 `public.audit_log` rows were migrated into the chain by the
+   migration. `GET /audit/verify` re-walks and reports the first broken link. Single-process append
+   is serialized by flush ordering; a multi-writer deploy would take a per-lender advisory lock
+   before reading the head (seam).
+5. **RBAC / actor identity** — minimal: an `X-Actor-User` header carries the user id (full SSO is a
+   later seam). Roles → capability sets enforce separation of duties: senders
+   (`telecaller`/`field_agent`) can never configure policy, manage RBAC, or run reports.
+6. **DPDP** — erasure redacts borrower/account PII in place while the audit chain stays valid (we
+   record THAT an erasure happened, never mutate audit rows). Access export dumps the borrower's
+   data + history. Data-localization (India region) is asserted in config/README; breach workflow
+   is a 72h-timer stub.
+7. **Female-borrower rule** — gender isn't in the loan data, so the cycle derives a pseudo-gender
+   from the first name and passes `female_agent_available=True` (the dialer routes to a female
+   agent); the rule's block path is exercised by the gate tests. Real gender is a data seam.
+8. **Reports** — RBI audit pack, exception report, per-account timeline; JSON (printable/PDF view
+   on the console). Quiet-date calendar is manual config (auto-sourcing is out of scope).
+
+Phase 2B out-of-scope (seams): real recording storage/transcription (pointers only), full SSO/IdP,
+real connectors + real breach delivery (Phase 2C), auto festival/quiet-date calendar.

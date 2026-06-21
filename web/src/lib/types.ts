@@ -195,9 +195,11 @@ export interface AuditItem {
   id: number;
   at: string;
   actor: string;
+  actor_id?: number | null;
   event: string;
   account_id: string | null;
   detail: Record<string, unknown>;
+  entry_hash?: string;
 }
 
 export interface ComplianceHold {
@@ -206,4 +208,34 @@ export interface ComplianceHold {
   block: string;
   reason: string;
   run_at: string;
+}
+
+// --- Phase 2B compliance console ---
+export interface GrievanceItem {
+  id: number;
+  borrower_id: number;
+  status: 'open' | 'in_progress' | 'resolved';
+  category: string;
+  hold_active: boolean;
+  raised_at: string;
+  sla_due_at: string | null;
+  resolved_at: string | null;
+}
+
+export interface PolicyConfigFull {
+  lender_id: number;
+  calling_window_start: string;
+  calling_window_end: string;
+  per_channel_daily_caps: Record<string, number>;
+  female_agent_rule: boolean;
+  third_party_contact_allowed: boolean;
+  quiet_dates: string[];
+  grievance_blocks_escalation: boolean;
+}
+
+export interface UserItem {
+  id: number;
+  name: string;
+  email: string;
+  roles: string[];
 }

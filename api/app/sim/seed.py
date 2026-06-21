@@ -15,6 +15,7 @@ from app.compliance.models import (
     PolicyConfig,
     Recording,
 )
+from app.compliance.rbac import seed_users
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
@@ -150,6 +151,8 @@ def seed(reset: bool = True) -> int:
         for product in PRODUCTS:
             db.add(ProductConfig(lender_id=lender.id, product=product))
         db.add(PolicyConfig(lender_id=lender.id))  # Phase 2B default policy
+        db.commit()
+        seed_users(db, lender.id)  # one demo user per role (RBAC)
         db.commit()
 
         rows = _synth_rows(rng)
