@@ -20,7 +20,7 @@ from app.engine.decision import (
     DEFAULT_CONTACT_WAIT_HOURS,
     DEFAULT_LEGAL_WAIT_HOURS,
 )
-from app.engine.enums import CONTACTFUL_CHANNELS, Status
+from app.engine.enums import CALL_CHANNELS, CONTACTFUL_CHANNELS, Status
 from app.models import Account, Attempt, DecisionRow, PaymentSource
 from app.providers import ChannelProvider, build_message
 
@@ -217,6 +217,16 @@ def process_account(
     drow.outcome = Outcome.executed
     summary.dispatched += 1
     summary.bump(decision.channel.value)
+
+    # Voice channels: place the call via the telephony connector and push the recording pointer
+    # to the compliance recordings table (regulatory — mandatory).
+    if decision.channel in CALL_CHANNELS:
+        from app.connectors import telephony_service
+
+        db.flush()  # materialise attempt.id for the recording link
+        telephony_service.place_voice_call(
+            db, account=account, channel=decision.channel, attempt_id=attempt.id, now=now
+        )
 
     if decision.channel in CONTACTFUL_CHANNELS:
         account.contacts_today += 1

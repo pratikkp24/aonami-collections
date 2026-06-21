@@ -16,6 +16,11 @@ class Settings(BaseSettings):
     # Provider selection: "mock" (default, no keys) or "real" (raises NotImplementedError).
     provider_mode: str = "mock"
 
+    # Connector framework (Phase 2C): "sandbox" (default, keyless) or "live".
+    connector_mode: str = "sandbox"
+    # Passphrase used to derive the Fernet key for credential encryption at rest.
+    connector_secret_key: str = "dev-only-connector-secret-change-in-prod"
+
     # Decision-cycle cadence (minutes) for the live worker.
     cycle_interval_minutes: int = 5
 

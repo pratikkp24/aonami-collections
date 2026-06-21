@@ -42,6 +42,7 @@ class PaymentSource(str, enum.Enum):
     agent = "agent"
     field = "field"
     upi = "upi"
+    nach = "nach"
 
 
 class PaymentStatus(str, enum.Enum):

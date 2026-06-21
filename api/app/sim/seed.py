@@ -16,6 +16,13 @@ from app.compliance.models import (
     Recording,
 )
 from app.compliance.rbac import seed_users
+from app.connectors.models import (
+    ConnectorCall,
+    ConnectorConfig,
+    Mandate,
+    NachPresentation,
+    SyncRun,
+)
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.logging import configure_logging, get_logger
@@ -122,6 +129,12 @@ def _wipe_children(db, lender_id: int) -> None:
     borrower_ids = [b.id for b in db.query(Borrower).filter(Borrower.lender_id == lender_id).all()]
     if borrower_ids:
         db.execute(delete(ConsentEntry).where(ConsentEntry.borrower_id.in_(borrower_ids)))
+    # Phase 2C connector data.
+    db.execute(delete(NachPresentation).where(NachPresentation.lender_id == lender_id))
+    db.execute(delete(Mandate).where(Mandate.lender_id == lender_id))
+    db.execute(delete(ConnectorCall).where(ConnectorCall.lender_id == lender_id))
+    db.execute(delete(ConnectorConfig).where(ConnectorConfig.lender_id == lender_id))
+    db.execute(delete(SyncRun).where(SyncRun.lender_id == lender_id))
     db.commit()
 
 

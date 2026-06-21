@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.db import Base
 import app.models  # noqa: F401 — register collections tables on Base.metadata
 import app.compliance.models  # noqa: F401 — register compliance-schema tables
+import app.connectors.models  # noqa: F401 — register connectors-schema tables
 
 config = context.config
 config.set_main_option("sqlalchemy.url", settings.database_url)

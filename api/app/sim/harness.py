@@ -69,6 +69,29 @@ def _seed_compliance_events(db: Session, now: datetime) -> None:
         )
 
 
+def _seed_connector_events(db: Session, now: datetime) -> None:
+    """Register e-mandates + schedule initial NACH presentations for a set of delinquent accounts,
+    so the bounce -> re-present -> cure path runs during the simulation."""
+    from app.connectors import nach_service
+    from app.models import Account
+
+    nach_service.seed_return_codes(db)
+    db.commit()
+
+    lender_id = db.scalar(select(Account.lender_id))
+    if lender_id is None:
+        return
+    targets = db.scalars(
+        select(Account)
+        .where(Account.lender_id == lender_id, Account.dpd >= 30, Account.dpd <= 80)
+        .limit(14)
+    ).all()
+    for acc in targets:
+        mandate = nach_service.ensure_mandate(db, acc, now)
+        nach_service.schedule_present(db, acc, mandate, now.date(), attempt_no=1)
+    db.commit()
+
+
 def run_simulation(db: Session, days: int = 30) -> dict:
     rng = random.Random(settings.mock_seed)
     provider = MockProvider(rng=rng)
@@ -77,6 +100,7 @@ def run_simulation(db: Session, days: int = 30) -> dict:
     start = end - timedelta(days=days)
 
     _seed_compliance_events(db, start)
+    _seed_connector_events(db, start)
 
     total = CycleSummary(now=start)
     ticks = 0
@@ -104,6 +128,11 @@ def run_simulation(db: Session, days: int = 30) -> dict:
             # Snapshot the day that just completed (captures its end-of-day flags + classification).
             run_day_end(db, last_day)
             last_day = now.date()
+            # NACH presentations due today: bounces re-present on a later (salary-cycle) date,
+            # successes reconcile -> cure.
+            from app.connectors import nach_service
+
+            nach_service.run_due_presentations(db, now)
 
         summary = run_cycle(db, provider, now)
         ticks += 1
