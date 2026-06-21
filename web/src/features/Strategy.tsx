@@ -3,9 +3,9 @@ import { Icon } from '../components/Icon';
 import { Chip, ErrorBanner, Eyebrow, Loading } from '../components/primitives';
 import { useStrategy, useUpdateStrategy } from '../lib/api';
 import type { ComplianceConfig, RungOut } from '../lib/types';
-import { bucketTone, channelLabel, titleCase } from '../lib/format';
+import { channelLabel, delinquencyLabel, delinquencyTone } from '../lib/format';
 
-const BUCKET_ORDER = ['self_cure', 'low', 'medium', 'high', 'willful'];
+const BUCKET_ORDER = ['current', 'sma_0', 'sma_1', 'sma_2', 'npa', 'written_off'];
 
 export function Strategy() {
   const { data, isLoading, error } = useStrategy();
@@ -106,7 +106,9 @@ export function Strategy() {
         {BUCKET_ORDER.filter((b) => ladders[b]).map((bucket) => (
           <div key={bucket} className="card">
             <div className="flex items-center gap-2">
-              <Chip tone={bucketTone(bucket as never)}>{titleCase(bucket)}</Chip>
+              <Chip tone={delinquencyTone(bucket as never)}>
+                {delinquencyLabel(bucket as never)}
+              </Chip>
               <span className="text-mini text-muted">{ladders[bucket].length} rungs</span>
             </div>
             <div className="mt-4 flex flex-col gap-2">

@@ -15,10 +15,12 @@ import {
   useUnmask,
 } from '../lib/api';
 import type { TimelineEvent } from '../lib/types';
+import { BucketSparkline } from '../components/BucketSparkline';
 import {
   absDate,
-  bucketTone,
   channelLabel,
+  delinquencyLabel,
+  delinquencyTone,
   dpdTone,
   inr,
   relDate,
@@ -98,7 +100,11 @@ export function AccountDetail() {
           <Eyebrow>{data.account_id}</Eyebrow>
           <h1 className="h-page mt-1 text-ink">{pii ? pii.borrower_name : data.borrower_name}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <Chip tone={bucketTone(data.risk_bucket)}>{titleCase(data.risk_bucket)}</Chip>
+            <Chip tone={delinquencyTone(data.delinquency_bucket)}>
+              {delinquencyLabel(data.delinquency_bucket)}
+              {data.npa_class ? ` · ${titleCase(data.npa_class)}` : ''}
+            </Chip>
+            <span className="chip chip-grey">{titleCase(data.product)}</span>
             <span className="inline-flex items-center gap-2">
               <StatusDot tone={statusTone(data.status)} />
               <span className="text-sub text-ink">{statusLabel(data.status)}</span>
@@ -165,8 +171,48 @@ export function AccountDetail() {
               <Row label="Contacts today">
                 <span className="mono text-ink">{data.contacts_today}</span>
               </Row>
+              {data.lifecycle_state && (
+                <Row label="Lifecycle">
+                  <span className="text-ink">{titleCase(data.lifecycle_state)}</span>
+                </Row>
+              )}
             </dl>
+            <div className="mt-4 border-t border-line pt-4">
+              <div className="eyebrow-muted">Daily bucket history</div>
+              <div className="mt-2">
+                <BucketSparkline history={data.bucket_history} />
+              </div>
+            </div>
           </div>
+
+          {/* Borrower rollup across facilities */}
+          {data.facilities.length > 1 && (
+            <div className="card">
+              <div className="flex items-center justify-between">
+                <Eyebrow muted>Borrower — {data.facilities.length} facilities</Eyebrow>
+                {data.borrower_worst_bucket && (
+                  <Chip tone={delinquencyTone(data.borrower_worst_bucket)}>
+                    worst · {delinquencyLabel(data.borrower_worst_bucket)}
+                  </Chip>
+                )}
+              </div>
+              <div className="mt-3 flex flex-col gap-2">
+                {data.facilities.map((f) => (
+                  <div key={f.account_id} className="flex items-center justify-between text-sub">
+                    <span className="mono text-muted">{f.account_id}</span>
+                    <span className="text-ink">{titleCase(f.product)}</span>
+                    <Chip tone={delinquencyTone(f.facility_bucket)}>
+                      {delinquencyLabel(f.facility_bucket)}
+                    </Chip>
+                    <span className="mono text-ink">{inr(f.outstanding)}</span>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2 text-mini text-muted">
+                All facilities are classified at the borrower's worst status (RBI borrower-level).
+              </div>
+            </div>
+          )}
 
           {/* Manual override (confirm-gated) */}
           <div className="card">

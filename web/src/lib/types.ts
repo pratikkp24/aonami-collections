@@ -1,4 +1,14 @@
 export type RiskBucket = 'self_cure' | 'low' | 'medium' | 'high' | 'willful';
+export type DelinquencyBucket = 'current' | 'sma_0' | 'sma_1' | 'sma_2' | 'npa' | 'written_off';
+export type NpaClass = 'sub_standard' | 'doubtful' | 'loss';
+export type LifecycleState =
+  | 'penal_charged'
+  | 'ptp_open'
+  | 'ptp_kept'
+  | 'ptp_broken'
+  | 'restructured'
+  | 'ots_offered'
+  | 'ots_settled';
 export type Status =
   | 'active'
   | 'promise_to_pay'
@@ -24,6 +34,8 @@ export interface AccountListItem {
   borrower_name: string;
   phone_e164: string;
   risk_bucket: RiskBucket;
+  delinquency_bucket: DelinquencyBucket;
+  product: string;
   status: Status;
   dpd: number;
   outstanding: string;
@@ -49,6 +61,20 @@ export interface TimelineEvent {
   detail: Record<string, unknown>;
 }
 
+export interface BucketHistoryPoint {
+  date: string;
+  bucket: DelinquencyBucket;
+  dpd: number;
+}
+
+export interface FacilitySummary {
+  account_id: string;
+  product: string;
+  facility_bucket: DelinquencyBucket;
+  outstanding: string;
+  dpd: number;
+}
+
 export interface AccountDetail {
   account_id: string;
   borrower_name: string;
@@ -56,7 +82,12 @@ export interface AccountDetail {
   email: string | null;
   language: string;
   region: string;
+  product: string;
   risk_bucket: RiskBucket;
+  delinquency_bucket: DelinquencyBucket;
+  facility_bucket: DelinquencyBucket;
+  npa_class: NpaClass | null;
+  lifecycle_state: LifecycleState | null;
   status: Status;
   dpd: number;
   outstanding: string;
@@ -66,7 +97,64 @@ export interface AccountDetail {
   contacts_today: number;
   next_run_at: string | null;
   next_action_channel: Channel | null;
+  borrower_worst_bucket: DelinquencyBucket | null;
+  facilities: FacilitySummary[];
+  bucket_history: BucketHistoryPoint[];
   timeline: TimelineEvent[];
+}
+
+// --- Analytics ---
+export interface RollRateRow {
+  bucket: DelinquencyBucket;
+  opening_count: number;
+  opening_value: string;
+  roll_forward_pct: number;
+  roll_forward_value_pct: number;
+  cure_pct: number;
+  cure_value_pct: number;
+}
+export interface RollRates {
+  from: string;
+  to: string;
+  rows: RollRateRow[];
+}
+export interface TransitionMatrix {
+  from: string;
+  to: string;
+  labels: DelinquencyBucket[];
+  matrix: number[][];
+}
+export interface NpaFormation {
+  from: string;
+  to: string;
+  npa_formation_value: string;
+  npa_formation_rate: number;
+  gnpa_ratio: number;
+  nnpa_ratio: number;
+  provision_coverage_assumed: number;
+}
+export interface RecoveryRow {
+  bucket: DelinquencyBucket;
+  opening_value: string;
+  recovered_value: string;
+  recovery_pct: number;
+}
+export interface Operational {
+  from: string;
+  to: string;
+  accounts: number;
+  contact_rate: number;
+  ptp_open: number;
+  ptp_kept: number;
+  ptp_broken: number;
+  ptp_fulfilment_rate: number;
+  broken_ptp_rate: number;
+}
+export interface CohortRow {
+  vintage: string;
+  accounts: number;
+  delinquent_pct: number;
+  npa_pct: number;
 }
 
 export interface Metrics {

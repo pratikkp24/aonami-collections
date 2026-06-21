@@ -3,9 +3,15 @@ import type {
   AccountDetail,
   AccountList,
   AuditItem,
+  CohortRow,
   ComplianceHold,
   Metrics,
+  NpaFormation,
+  Operational,
+  RecoveryRow,
+  RollRates,
   Strategy,
+  TransitionMatrix,
 } from './types';
 
 /** Single-tenant demo: the seeder creates lender id 1. */
@@ -33,6 +39,7 @@ async function http<T>(path: string, init?: RequestInit): Promise<T> {
 
 export interface AccountFilters {
   risk_bucket?: string;
+  delinquency_bucket?: string;
   status?: string;
   dpd_min?: number;
   dpd_max?: number;
@@ -69,6 +76,48 @@ export function useAccount(accountId: string | undefined) {
     queryKey: ['account', accountId],
     queryFn: () => http<AccountDetail>(`/accounts/${accountId}`),
     enabled: !!accountId,
+  });
+}
+
+export function useRollRates() {
+  return useQuery({
+    queryKey: ['roll-rates', LENDER_ID],
+    queryFn: () => http<RollRates>(`/analytics/${LENDER_ID}/roll-rates`),
+  });
+}
+
+export function useTransitionMatrix() {
+  return useQuery({
+    queryKey: ['transition', LENDER_ID],
+    queryFn: () => http<TransitionMatrix>(`/analytics/${LENDER_ID}/transition-matrix`),
+  });
+}
+
+export function useNpaFormation() {
+  return useQuery({
+    queryKey: ['npa-formation', LENDER_ID],
+    queryFn: () => http<NpaFormation>(`/analytics/${LENDER_ID}/npa-formation`),
+  });
+}
+
+export function useRecoveryByBucket() {
+  return useQuery({
+    queryKey: ['recovery', LENDER_ID],
+    queryFn: () => http<{ rows: RecoveryRow[] }>(`/analytics/${LENDER_ID}/recovery-by-bucket`),
+  });
+}
+
+export function useOperational() {
+  return useQuery({
+    queryKey: ['operational', LENDER_ID],
+    queryFn: () => http<Operational>(`/analytics/${LENDER_ID}/operational`),
+  });
+}
+
+export function useCohorts() {
+  return useQuery({
+    queryKey: ['cohorts', LENDER_ID],
+    queryFn: () => http<{ as_of: string; rows: CohortRow[] }>(`/analytics/${LENDER_ID}/cohorts`),
   });
 }
 

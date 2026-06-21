@@ -1,4 +1,4 @@
-import type { Channel, RiskBucket, Status } from './types';
+import type { Channel, DelinquencyBucket, RiskBucket, Status } from './types';
 
 /** ₹ with Indian digit grouping (e.g. ₹12,34,567). */
 export function inr(value: string | number): string {
@@ -98,6 +98,39 @@ export function statusTone(s: Status): Tone {
     default:
       return 'grey';
   }
+}
+
+const DELINQUENCY_LABELS: Record<DelinquencyBucket, string> = {
+  current: 'Current',
+  sma_0: 'SMA-0',
+  sma_1: 'SMA-1',
+  sma_2: 'SMA-2',
+  npa: 'NPA',
+  written_off: 'Written off',
+};
+
+export function delinquencyLabel(b: DelinquencyBucket): string {
+  return DELINQUENCY_LABELS[b] ?? b;
+}
+
+export function delinquencyTone(b: DelinquencyBucket): Tone {
+  switch (b) {
+    case 'current':
+      return 'success';
+    case 'sma_0':
+      return 'blue';
+    case 'sma_1':
+    case 'sma_2':
+      return 'warning';
+    case 'npa':
+      return 'error';
+    default:
+      return 'grey';
+  }
+}
+
+export function pct(n: number, digits = 0): string {
+  return `${(n * 100).toFixed(digits)}%`;
 }
 
 export function dpdTone(dpd: number): Tone {

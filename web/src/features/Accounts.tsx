@@ -5,8 +5,9 @@ import { Chip, EmptyState, Eyebrow, ErrorBanner, Loading, StatusDot } from '../c
 import { useAccounts } from '../lib/api';
 import {
   absDate,
-  bucketTone,
   channelLabel,
+  delinquencyLabel,
+  delinquencyTone,
   dpdTone,
   inr,
   relDate,
@@ -16,7 +17,7 @@ import {
   toneText,
 } from '../lib/format';
 
-const BUCKETS = ['', 'self_cure', 'low', 'medium', 'high', 'willful'];
+const BUCKETS = ['', 'current', 'sma_0', 'sma_1', 'sma_2', 'npa'];
 const STATUSES = ['', 'active', 'promise_to_pay', 'partially_paid', 'paid', 'in_legal'];
 
 export function Accounts() {
@@ -27,7 +28,7 @@ export function Accounts() {
   const [page, setPage] = useState(1);
 
   const { data, isLoading, error } = useAccounts({
-    risk_bucket: bucket || undefined,
+    delinquency_bucket: bucket || undefined,
     status: status || undefined,
     search: search || undefined,
     page,
@@ -54,7 +55,7 @@ export function Accounts() {
               setPage(1);
             }}
           >
-            {b ? titleCase(b) : 'All buckets'}
+            {b ? delinquencyLabel(b as never) : 'All buckets'}
           </button>
         ))}
         <div className="relative ml-auto w-64">
@@ -121,7 +122,10 @@ export function Accounts() {
                     </div>
                   </td>
                   <td>
-                    <Chip tone={bucketTone(a.risk_bucket)}>{titleCase(a.risk_bucket)}</Chip>
+                    <Chip tone={delinquencyTone(a.delinquency_bucket)}>
+                      {delinquencyLabel(a.delinquency_bucket)}
+                    </Chip>
+                    <div className="mt-1 text-mini text-muted">{titleCase(a.product)}</div>
                   </td>
                   <td>
                     <span className="inline-flex items-center gap-2">
