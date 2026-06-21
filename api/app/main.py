@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api import accounts, analytics, lenders, metrics, sim
+from app.compliance.router import router as compliance_router
 from app.core.config import settings
 from app.core.logging import configure_logging
 
@@ -59,3 +60,4 @@ app.include_router(accounts.router)
 app.include_router(metrics.router)
 app.include_router(analytics.router)
 app.include_router(sim.router)
+app.include_router(compliance_router)

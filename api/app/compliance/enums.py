@@ -50,8 +50,6 @@ CAP_HANDLE_GRIEVANCE = frozenset({Role.compliance_officer, Role.supervisor, Role
 CAP_MANAGE_CONSENT = frozenset({Role.compliance_officer, Role.admin})
 CAP_DPDP = frozenset({Role.compliance_officer, Role.admin})
 CAP_MANAGE_RBAC = frozenset({Role.admin})
-CAP_VIEW_AUDIT = frozenset(
-    {Role.compliance_officer, Role.admin, Role.auditor, Role.supervisor}
-)
+CAP_VIEW_AUDIT = frozenset({Role.compliance_officer, Role.admin, Role.auditor, Role.supervisor})
 CAP_RUN_REPORTS = frozenset({Role.compliance_officer, Role.admin, Role.auditor})
 CAP_UNMASK_PII = frozenset({Role.compliance_officer, Role.admin, Role.supervisor})

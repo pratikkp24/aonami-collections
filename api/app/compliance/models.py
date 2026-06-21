@@ -30,9 +30,7 @@ SCHEMA = "compliance"
 
 
 def _enum(enum_cls, name: str) -> SAEnum:
-    return SAEnum(
-        enum_cls, name=name, values_callable=lambda e: [m.value for m in e], schema=None
-    )
+    return SAEnum(enum_cls, name=name, values_callable=lambda e: [m.value for m in e], schema=None)
 
 
 class User(Base):
