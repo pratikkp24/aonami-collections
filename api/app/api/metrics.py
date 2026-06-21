@@ -6,8 +6,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.compliance import audit as audit_chain
+from app.compliance.models import AuditEntry
 from app.core.db import get_db
-from app.models import AuditLog, DecisionRow, Lender
+from app.models import DecisionRow, Lender
 from app.schemas import MetricsResponse
 
 from .helpers import compute_metrics
@@ -30,27 +32,36 @@ def audit_log(
     event: str | None = None,
     limit: int = Query(100, ge=1, le=500),
 ) -> dict:
-    stmt = select(AuditLog).order_by(AuditLog.created_at.desc())
+    """Read the tamper-evident hash-chained audit log (Phase 2B)."""
+    stmt = select(AuditEntry).order_by(AuditEntry.id.desc())
     if lender_id is not None:
-        stmt = stmt.where(AuditLog.lender_id == lender_id)
+        stmt = stmt.where(AuditEntry.lender_id == lender_id)
     if account_id:
-        stmt = stmt.where(AuditLog.account_id == account_id)
+        stmt = stmt.where(AuditEntry.target_id == account_id)
     if event:
-        stmt = stmt.where(AuditLog.event == event)
+        stmt = stmt.where(AuditEntry.event_type == event)
     rows = db.scalars(stmt.limit(limit)).all()
     return {
         "items": [
             {
                 "id": r.id,
                 "at": r.created_at,
-                "actor": r.actor,
-                "event": r.event,
-                "account_id": r.account_id,
+                "actor": (r.detail or {}).get("actor", "system"),
+                "actor_id": r.actor_id,
+                "event": r.event_type,
+                "account_id": r.target_id if r.target_type == "account" else None,
                 "detail": r.detail,
+                "entry_hash": r.entry_hash[:12],
             }
             for r in rows
         ]
     }
+
+
+@router.get("/audit/verify")
+def audit_verify(db: Session = Depends(get_db), lender_id: int | None = None) -> dict:
+    """Re-walk the hash chain and report the first broken link (if any)."""
+    return audit_chain.verify(db, lender_id)
 
 
 @router.get("/compliance/{lender_id}")
