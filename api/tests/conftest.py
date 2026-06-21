@@ -1,0 +1,66 @@
+"""Pytest fixtures — an isolated test database built from the ORM metadata (no Alembic needed).
+
+Uses a separate database (default `aonami_collections_test`) on the same server so it never
+touches the seeded demo data. Tables are dropped + recreated once per session.
+"""
+
+from __future__ import annotations
+
+import os
+
+import psycopg
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+TEST_DB = os.environ.get("TEST_DB_NAME", "aonami_collections_test")
+ADMIN_URL = os.environ.get(
+    "ADMIN_DATABASE_URL", "postgresql://aonami:aonami@localhost:5433/postgres"
+)
+TEST_URL = f"postgresql+psycopg://aonami:aonami@localhost:5433/{TEST_DB}"
+
+# Point the app at the test DB BEFORE importing app modules.
+os.environ["DATABASE_URL"] = TEST_URL
+os.environ["PROVIDER_MODE"] = "mock"
+
+
+def _ensure_database() -> None:
+    with psycopg.connect(ADMIN_URL, autocommit=True) as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM pg_database WHERE datname = %s", (TEST_DB,)
+        ).fetchone()
+        if not exists:
+            conn.execute(f'CREATE DATABASE "{TEST_DB}"')
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _schema():
+    _ensure_database()
+    import app.models  # noqa: F401
+    from app.core.db import Base
+
+    engine = create_engine(TEST_URL, future=True)
+    Base.metadata.drop_all(engine)
+    Base.metadata.create_all(engine)
+    yield
+    engine.dispose()
+
+
+@pytest.fixture()
+def db():
+    engine = create_engine(TEST_URL, future=True)
+    TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+    session = TestingSession()
+    try:
+        yield session
+    finally:
+        session.close()
+        engine.dispose()
+
+
+@pytest.fixture()
+def client():
+    from app.main import app
+
+    return TestClient(app)
