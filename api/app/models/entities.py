@@ -3,18 +3,20 @@
 from __future__ import annotations
 
 import enum
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
     Boolean,
+    Date,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     Numeric,
     String,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy import (
@@ -24,7 +26,15 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base
-from app.engine.enums import Channel, Outcome, RiskBucket, Status
+from app.engine.enums import (
+    Channel,
+    DelinquencyBucket,
+    LifecycleState,
+    NpaClass,
+    Outcome,
+    RiskBucket,
+    Status,
+)
 
 
 class PaymentSource(str, enum.Enum):
@@ -59,6 +69,47 @@ class Lender(Base):
     )
 
 
+class Borrower(Base):
+    """A borrower owns one or more facilities (accounts). Delinquency is classified at this
+    level: the worst facility status stamps every facility (Phase 2A §2)."""
+
+    __tablename__ = "borrowers"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lender_id: Mapped[int] = mapped_column(ForeignKey("lenders.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(200))
+    phone_e164: Mapped[str] = mapped_column(String(20))
+    email: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    region: Mapped[str] = mapped_column(String(80), default="")
+    # Borrower-level rollup (worst across facilities), refreshed by the day-end job.
+    worst_bucket: Mapped[DelinquencyBucket | None] = mapped_column(
+        _enum(DelinquencyBucket, "delinquency_bucket"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+    accounts: Mapped[list[Account]] = relationship(back_populates="borrower")
+
+    __table_args__ = (Index("ix_borrowers_lender", "lender_id"),)
+
+
+class ProductConfig(Base):
+    """Per-product delinquency thresholds. Defaults to the RBI 30/60/90 regime."""
+
+    __tablename__ = "product_config"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    lender_id: Mapped[int] = mapped_column(ForeignKey("lenders.id", ondelete="CASCADE"))
+    product: Mapped[str] = mapped_column(String(60))
+    sma_0_max: Mapped[int] = mapped_column(Integer, default=30)
+    sma_1_max: Mapped[int] = mapped_column(Integer, default=60)
+    sma_2_max: Mapped[int] = mapped_column(Integer, default=90)
+    npa_doubtful_months: Mapped[int] = mapped_column(Integer, default=12)
+
+    __table_args__ = (
+        UniqueConstraint("lender_id", "product", name="uq_product_per_lender"),
+    )
+
+
 class ComplianceConfigRow(Base):
     __tablename__ = "compliance_config"
 
@@ -79,7 +130,14 @@ class StrategyRung(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     lender_id: Mapped[int] = mapped_column(ForeignKey("lenders.id", ondelete="CASCADE"))
-    risk_bucket: Mapped[RiskBucket] = mapped_column(_enum(RiskBucket, "risk_bucket"))
+    # Phase 2A: ladders are now keyed by the delinquency bucket (legacy risk_bucket kept,
+    # nullable, for back-compat). The strategy resolver selects on delinquency_bucket.
+    risk_bucket: Mapped[RiskBucket | None] = mapped_column(
+        _enum(RiskBucket, "risk_bucket"), nullable=True
+    )
+    delinquency_bucket: Mapped[DelinquencyBucket | None] = mapped_column(
+        _enum(DelinquencyBucket, "delinquency_bucket"), nullable=True
+    )
     rung_index: Mapped[int] = mapped_column(Integer)
     channel: Mapped[Channel] = mapped_column(_enum(Channel, "channel"))
     wait_hours: Mapped[int] = mapped_column(Integer)
@@ -87,7 +145,7 @@ class StrategyRung(Base):
     lender: Mapped[Lender] = relationship(back_populates="rungs")
 
     __table_args__ = (
-        Index("ix_rung_lookup", "lender_id", "risk_bucket", "rung_index"),
+        Index("ix_rung_lookup", "lender_id", "delinquency_bucket", "rung_index"),
     )
 
 
@@ -96,12 +154,32 @@ class Account(Base):
 
     account_id: Mapped[str] = mapped_column(String(64), primary_key=True)
     lender_id: Mapped[int] = mapped_column(ForeignKey("lenders.id", ondelete="CASCADE"))
+    borrower_id: Mapped[int | None] = mapped_column(
+        ForeignKey("borrowers.id", ondelete="CASCADE"), nullable=True
+    )
     borrower_name: Mapped[str] = mapped_column(String(200))
     phone_e164: Mapped[str] = mapped_column(String(20))
     email: Mapped[str | None] = mapped_column(String(200), nullable=True)
     language: Mapped[str] = mapped_column(String(20), default="en")
     region: Mapped[str] = mapped_column(String(80), default="")
+    product: Mapped[str] = mapped_column(String(60), default="personal_loan")
     risk_bucket: Mapped[RiskBucket] = mapped_column(_enum(RiskBucket, "risk_bucket"))
+    # Phase 2A delinquency state.
+    delinquency_bucket: Mapped[DelinquencyBucket] = mapped_column(
+        _enum(DelinquencyBucket, "delinquency_bucket"),
+        default=DelinquencyBucket.current,
+    )
+    facility_bucket: Mapped[DelinquencyBucket] = mapped_column(
+        _enum(DelinquencyBucket, "delinquency_bucket"),
+        default=DelinquencyBucket.current,
+    )
+    npa_class: Mapped[NpaClass | None] = mapped_column(_enum(NpaClass, "npa_class"), nullable=True)
+    npa_since: Mapped[date | None] = mapped_column(Date, nullable=True)
+    delinquency_since: Mapped[date | None] = mapped_column(Date, nullable=True)
+    lifecycle_state: Mapped[LifecycleState | None] = mapped_column(
+        _enum(LifecycleState, "lifecycle_state"), nullable=True
+    )
+    opened_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     dpd: Mapped[int] = mapped_column(Integer, default=0)
     outstanding: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
     status: Mapped[Status] = mapped_column(_enum(Status, "status"), default=Status.active)
@@ -109,6 +187,8 @@ class Account(Base):
     dnd: Mapped[bool] = mapped_column(Boolean, default=False)
     ptp_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     contacts_today: Mapped[int] = mapped_column(Integer, default=0)
+    paid_today: Mapped[bool] = mapped_column(Boolean, default=False)
+    contacted_today: Mapped[bool] = mapped_column(Boolean, default=False)
     # Bookkeeping for the cycle: when the next action is due, and the last cap-reset date.
     next_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     contacts_reset_on: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
@@ -118,6 +198,7 @@ class Account(Base):
         DateTime, server_default=func.now(), onupdate=func.now()
     )
 
+    borrower: Mapped[Borrower | None] = relationship(back_populates="accounts")
     attempts: Mapped[list[Attempt]] = relationship(
         back_populates="account", cascade="all, delete-orphan", order_by="Attempt.sent_at"
     )
@@ -131,6 +212,8 @@ class Account(Base):
     __table_args__ = (
         Index("ix_accounts_lender_status", "lender_id", "status"),
         Index("ix_accounts_bucket", "risk_bucket"),
+        Index("ix_accounts_delinquency", "delinquency_bucket"),
+        Index("ix_accounts_borrower", "borrower_id"),
         Index("ix_accounts_dpd", "dpd"),
         Index("ix_accounts_next_run", "next_run_at"),
     )
@@ -215,4 +298,37 @@ class AuditLog(Base):
     __table_args__ = (
         Index("ix_audit_lender", "lender_id", "created_at"),
         Index("ix_audit_account", "account_id", "created_at"),
+    )
+
+
+class AccountStateDaily(Base):
+    """The analytics spine (Phase 2A §4): one row per account per calendar day, written by the
+    day-end job. Source of truth for all flow metrics and the future ML training set."""
+
+    __tablename__ = "account_state_daily"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    snapshot_date: Mapped[date] = mapped_column(Date)
+    account_id: Mapped[str] = mapped_column(
+        ForeignKey("accounts.account_id", ondelete="CASCADE")
+    )
+    borrower_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    lender_id: Mapped[int] = mapped_column(BigInteger)
+    product: Mapped[str] = mapped_column(String(60), default="")
+    region: Mapped[str] = mapped_column(String(80), default="")
+    delinquency_bucket: Mapped[DelinquencyBucket] = mapped_column(
+        _enum(DelinquencyBucket, "delinquency_bucket")
+    )
+    dpd: Mapped[int] = mapped_column(Integer, default=0)
+    outstanding: Mapped[Decimal] = mapped_column(Numeric(14, 2), default=0)
+    status: Mapped[Status] = mapped_column(_enum(Status, "status"))
+    vintage_months: Mapped[int] = mapped_column(Integer, default=0)
+    is_contacted_today: Mapped[bool] = mapped_column(Boolean, default=False)
+    ptp_open: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid_today: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    __table_args__ = (
+        UniqueConstraint("account_id", "snapshot_date", name="uq_account_snapshot"),
+        Index("ix_asd_lender_date_bucket", "lender_id", "snapshot_date", "delinquency_bucket"),
+        Index("ix_asd_account_date", "account_id", "snapshot_date"),
     )
