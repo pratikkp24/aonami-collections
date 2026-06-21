@@ -34,7 +34,7 @@ def peek_next_action(account: Account, resolver: StrategyResolver, now: datetime
     if at < now:
         at = now
     decision = decide_next_action(
-        to_engine_account(account), at, resolver.config, resolver.ladder(account.risk_bucket)
+        to_engine_account(account), at, resolver.config, resolver.ladder(account.delinquency_bucket)
     )
     if decision.channel in (Channel.wait, Channel.stop):
         return None
@@ -47,6 +47,8 @@ def to_list_item(account: Account, next_channel: Channel | None) -> AccountListI
         borrower_name=mask_name(account.borrower_name),
         phone_e164=mask_phone(account.phone_e164),
         risk_bucket=account.risk_bucket,
+        delinquency_bucket=account.delinquency_bucket,
+        product=account.product,
         status=account.status,
         dpd=account.dpd,
         outstanding=account.outstanding,
@@ -99,7 +101,14 @@ def build_timeline(account: Account) -> list[TimelineEvent]:
     return events
 
 
-def to_detail(account: Account, next_channel: Channel | None) -> AccountDetail:
+def to_detail(
+    account: Account,
+    next_channel: Channel | None,
+    *,
+    borrower_worst=None,
+    facilities=None,
+    bucket_history=None,
+) -> AccountDetail:
     return AccountDetail(
         account_id=account.account_id,
         borrower_name=mask_name(account.borrower_name),
@@ -107,7 +116,12 @@ def to_detail(account: Account, next_channel: Channel | None) -> AccountDetail:
         email=mask_email(account.email),
         language=account.language,
         region=account.region,
+        product=account.product,
         risk_bucket=account.risk_bucket,
+        delinquency_bucket=account.delinquency_bucket,
+        facility_bucket=account.facility_bucket,
+        npa_class=account.npa_class,
+        lifecycle_state=account.lifecycle_state,
         status=account.status,
         dpd=account.dpd,
         outstanding=account.outstanding,
@@ -117,6 +131,9 @@ def to_detail(account: Account, next_channel: Channel | None) -> AccountDetail:
         contacts_today=account.contacts_today,
         next_run_at=account.next_run_at,
         next_action_channel=next_channel,
+        borrower_worst_bucket=borrower_worst,
+        facilities=facilities or [],
+        bucket_history=bucket_history or [],
         timeline=build_timeline(account),
     )
 

@@ -1,12 +1,15 @@
-"""Load DB-driven ladders + compliance config into pure engine types (with safe defaults)."""
+"""Load DB-driven ladders + compliance config into pure engine types (with safe defaults).
+
+Phase 2A: ladders are now keyed by the RBI delinquency bucket (not the legacy risk bucket).
+"""
 
 from __future__ import annotations
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.engine import ComplianceConfig, LadderRung, RiskBucket
-from app.engine.ladders import default_ladder
+from app.engine import ComplianceConfig, DelinquencyBucket, LadderRung
+from app.engine.ladders import default_delinquency_ladder
 from app.models import ComplianceConfigRow, StrategyRung
 
 
@@ -15,27 +18,32 @@ class StrategyResolver:
 
     def __init__(self, db: Session, lender_id: int) -> None:
         self.lender_id = lender_id
-        self._ladders: dict[RiskBucket, list[LadderRung]] = {}
+        self._ladders: dict[DelinquencyBucket, list[LadderRung]] = {}
         self._config: ComplianceConfig | None = None
         self._load(db)
 
     def _load(self, db: Session) -> None:
         rows = db.scalars(
             select(StrategyRung)
-            .where(StrategyRung.lender_id == self.lender_id)
-            .order_by(StrategyRung.risk_bucket, StrategyRung.rung_index)
+            .where(
+                StrategyRung.lender_id == self.lender_id,
+                StrategyRung.delinquency_bucket.is_not(None),
+            )
+            .order_by(StrategyRung.delinquency_bucket, StrategyRung.rung_index)
         ).all()
-        by_bucket: dict[RiskBucket, list[LadderRung]] = {}
+        by_bucket: dict[DelinquencyBucket, list[LadderRung]] = {}
         for row in rows:
-            by_bucket.setdefault(row.risk_bucket, []).append(
+            if row.delinquency_bucket is None:
+                continue
+            by_bucket.setdefault(row.delinquency_bucket, []).append(
                 LadderRung(
                     rung_index=row.rung_index,
                     channel=row.channel,
                     wait_hours=row.wait_hours,
                 )
             )
-        for bucket in RiskBucket:
-            self._ladders[bucket] = by_bucket.get(bucket) or default_ladder(bucket)
+        for bucket in DelinquencyBucket:
+            self._ladders[bucket] = by_bucket.get(bucket) or default_delinquency_ladder(bucket)
 
         cfg = db.get(ComplianceConfigRow, self.lender_id)
         if cfg:
@@ -49,7 +57,7 @@ class StrategyResolver:
         else:
             self._config = ComplianceConfig()
 
-    def ladder(self, bucket: RiskBucket) -> list[LadderRung]:
+    def ladder(self, bucket: DelinquencyBucket) -> list[LadderRung]:
         return self._ladders[bucket]
 
     @property

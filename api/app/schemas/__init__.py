@@ -7,7 +7,14 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.engine.enums import Channel, RiskBucket, Status
+from app.engine.enums import (
+    Channel,
+    DelinquencyBucket,
+    LifecycleState,
+    NpaClass,
+    RiskBucket,
+    Status,
+)
 from app.models import PaymentSource
 
 
@@ -34,7 +41,7 @@ class LenderOut(BaseModel):
 
 # --- Strategy --------------------------------------------------------------------------
 class RungOut(BaseModel):
-    risk_bucket: RiskBucket
+    delinquency_bucket: DelinquencyBucket
     rung_index: int
     channel: Channel
     wait_hours: int
@@ -54,7 +61,7 @@ class RungIn(BaseModel):
 
 class StrategyUpdate(BaseModel):
     compliance: ComplianceConfigOut | None = None
-    ladders: dict[RiskBucket, list[RungIn]] | None = None
+    ladders: dict[DelinquencyBucket, list[RungIn]] | None = None
 
 
 # --- Ingestion -------------------------------------------------------------------------
@@ -89,6 +96,8 @@ class AccountListItem(BaseModel):
     borrower_name: str  # masked
     phone_e164: str  # masked
     risk_bucket: RiskBucket
+    delinquency_bucket: DelinquencyBucket
+    product: str
     status: Status
     dpd: int
     outstanding: Decimal
@@ -114,6 +123,20 @@ class TimelineEvent(BaseModel):
     detail: dict = {}
 
 
+class BucketHistoryPoint(BaseModel):
+    date: str
+    bucket: DelinquencyBucket
+    dpd: int
+
+
+class FacilitySummary(BaseModel):
+    account_id: str
+    product: str
+    facility_bucket: DelinquencyBucket
+    outstanding: Decimal
+    dpd: int
+
+
 class AccountDetail(BaseModel):
     account_id: str
     borrower_name: str  # masked
@@ -121,7 +144,12 @@ class AccountDetail(BaseModel):
     email: str | None = None  # masked
     language: str
     region: str
+    product: str
     risk_bucket: RiskBucket
+    delinquency_bucket: DelinquencyBucket
+    facility_bucket: DelinquencyBucket
+    npa_class: NpaClass | None = None
+    lifecycle_state: LifecycleState | None = None
     status: Status
     dpd: int
     outstanding: Decimal
@@ -131,6 +159,10 @@ class AccountDetail(BaseModel):
     contacts_today: int
     next_run_at: datetime | None
     next_action_channel: Channel | None
+    # Borrower-level rollup across all facilities (Phase 2A §2).
+    borrower_worst_bucket: DelinquencyBucket | None = None
+    facilities: list[FacilitySummary] = []
+    bucket_history: list[BucketHistoryPoint] = []
     timeline: list[TimelineEvent]
 
 

@@ -53,6 +53,7 @@ def to_engine_account(account: Account) -> EngineAccount:
     return EngineAccount(
         account_id=account.account_id,
         risk_bucket=account.risk_bucket,
+        delinquency_bucket=account.delinquency_bucket,
         dpd=account.dpd,
         outstanding=account.outstanding or Decimal(0),
         status=account.status,
@@ -88,6 +89,10 @@ def _reset_cap_if_new_day(account: Account, now: datetime) -> None:
     if last is None or last.date() < now.date():
         account.contacts_today = 0
         account.contacts_reset_on = now
+        # Per-day analytics flags reset at the new calendar day (the prior day's values were
+        # already captured by the day-end snapshot).
+        account.contacted_today = False
+        account.paid_today = False
 
 
 def process_account(
@@ -100,7 +105,7 @@ def process_account(
 ) -> None:
     _reset_cap_if_new_day(account, now)
 
-    ladder = resolver.ladder(account.risk_bucket)
+    ladder = resolver.ladder(account.delinquency_bucket)
     decision = decide_next_action(to_engine_account(account), now, resolver.config, ladder)
     summary.considered += 1
 
@@ -160,6 +165,7 @@ def process_account(
 
     if decision.channel in CONTACTFUL_CHANNELS:
         account.contacts_today += 1
+        account.contacted_today = True
 
     audit(
         db,

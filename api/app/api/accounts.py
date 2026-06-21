@@ -11,12 +11,14 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.db import get_db
 from app.engine import Channel
 from app.engine.enums import Status
-from app.models import Account, Lender
+from app.models import Account, AccountStateDaily, Borrower, Lender
 from app.schemas import (
     AccountDetail,
     AccountList,
     ActionRequest,
     ActionResponse,
+    BucketHistoryPoint,
+    FacilitySummary,
     IngestRequest,
     IngestResult,
     PaymentOut,
@@ -46,6 +48,7 @@ def list_accounts(
     db: Session = Depends(get_db),
     lender_id: int | None = None,
     risk_bucket: str | None = None,
+    delinquency_bucket: str | None = None,
     status: str | None = None,
     dpd_min: int | None = None,
     dpd_max: int | None = None,
@@ -58,6 +61,8 @@ def list_accounts(
         stmt = stmt.where(Account.lender_id == lender_id)
     if risk_bucket:
         stmt = stmt.where(Account.risk_bucket == risk_bucket)
+    if delinquency_bucket:
+        stmt = stmt.where(Account.delinquency_bucket == delinquency_bucket)
     if status:
         stmt = stmt.where(Account.status == status)
     if dpd_min is not None:
@@ -101,7 +106,48 @@ def _load_full(db: Session, account_id: str) -> Account:
 def account_detail(account_id: str, db: Session = Depends(get_db)) -> AccountDetail:
     account = _load_full(db, account_id)
     resolver = StrategyResolver(db, account.lender_id)
-    return to_detail(account, peek_next_action(account, resolver, datetime.now()))
+
+    # Borrower rollup across all facilities (Phase 2A §2).
+    borrower_worst = None
+    facilities: list[FacilitySummary] = []
+    if account.borrower_id is not None:
+        borrower = db.get(Borrower, account.borrower_id)
+        borrower_worst = borrower.worst_bucket if borrower else None
+        sibs = db.scalars(
+            select(Account).where(Account.borrower_id == account.borrower_id)
+        ).all()
+        facilities = [
+            FacilitySummary(
+                account_id=s.account_id,
+                product=s.product,
+                facility_bucket=s.facility_bucket,
+                outstanding=s.outstanding,
+                dpd=s.dpd,
+            )
+            for s in sibs
+        ]
+
+    # Daily bucket history (sparkline) from the analytics spine.
+    history_rows = db.execute(
+        select(
+            AccountStateDaily.snapshot_date,
+            AccountStateDaily.delinquency_bucket,
+            AccountStateDaily.dpd,
+        )
+        .where(AccountStateDaily.account_id == account_id)
+        .order_by(AccountStateDaily.snapshot_date)
+    ).all()
+    bucket_history = [
+        BucketHistoryPoint(date=str(r[0]), bucket=r[1], dpd=r[2]) for r in history_rows
+    ]
+
+    return to_detail(
+        account,
+        peek_next_action(account, resolver, datetime.now()),
+        borrower_worst=borrower_worst,
+        facilities=facilities,
+        bucket_history=bucket_history,
+    )
 
 
 @router.post("/accounts/{account_id}/unmask", response_model=UnmaskResponse)

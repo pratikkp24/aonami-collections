@@ -16,8 +16,8 @@ def test_health(client):
 def test_lender_lifecycle_and_strategy_seeded(client):
     lid = _create_lender(client)
     s = client.get(f"/strategy/{lid}").json()
-    # Seeded ladders for all five buckets + default compliance.
-    assert set(s["ladders"].keys()) >= {"self_cure", "low", "medium", "high", "willful"}
+    # Phase 2A: ladders are keyed by the delinquency bucket.
+    assert set(s["ladders"].keys()) >= {"current", "sma_0", "sma_1", "sma_2", "npa"}
     assert s["compliance"]["dpd_legal_threshold"] == 90
 
 

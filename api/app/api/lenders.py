@@ -1,4 +1,4 @@
-"""Lender + strategy routers (§9)."""
+"""Lender + strategy routers (§9). Phase 2A: ladders keyed by delinquency bucket."""
 
 from __future__ import annotations
 
@@ -7,9 +7,9 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.engine import RiskBucket
-from app.engine.ladders import default_ladder
-from app.models import ComplianceConfigRow, Lender, StrategyRung
+from app.engine import DelinquencyBucket
+from app.engine.ladders import default_delinquency_ladder
+from app.models import ComplianceConfigRow, Lender, ProductConfig, StrategyRung
 from app.schemas import (
     ComplianceConfigOut,
     LenderCreate,
@@ -22,19 +22,24 @@ from app.services.audit import audit
 
 router = APIRouter(tags=["lenders"])
 
+# Products provisioned with default thresholds for a fresh lender.
+DEFAULT_PRODUCTS = ["personal_loan", "two_wheeler", "business_loan", "credit_card"]
+
 
 def _seed_strategy(db: Session, lender_id: int) -> None:
-    for bucket in RiskBucket:
-        for rung in default_ladder(bucket):
+    for bucket in DelinquencyBucket:
+        for rung in default_delinquency_ladder(bucket):
             db.add(
                 StrategyRung(
                     lender_id=lender_id,
-                    risk_bucket=bucket,
+                    delinquency_bucket=bucket,
                     rung_index=rung.rung_index,
                     channel=rung.channel,
                     wait_hours=rung.wait_hours,
                 )
             )
+    for product in DEFAULT_PRODUCTS:
+        db.add(ProductConfig(lender_id=lender_id, product=product))
 
 
 @router.post("/lenders", response_model=LenderOut, status_code=201)
@@ -66,14 +71,16 @@ def get_strategy(lender_id: int, db: Session = Depends(get_db)) -> StrategyOut:
     cfg = db.get(ComplianceConfigRow, lender_id) or ComplianceConfigRow(lender_id=lender_id)
     rungs = db.scalars(
         select(StrategyRung)
-        .where(StrategyRung.lender_id == lender_id)
-        .order_by(StrategyRung.risk_bucket, StrategyRung.rung_index)
+        .where(StrategyRung.lender_id == lender_id, StrategyRung.delinquency_bucket.is_not(None))
+        .order_by(StrategyRung.delinquency_bucket, StrategyRung.rung_index)
     ).all()
     ladders: dict[str, list[RungOut]] = {}
     for r in rungs:
-        ladders.setdefault(r.risk_bucket.value, []).append(
+        if r.delinquency_bucket is None:
+            continue
+        ladders.setdefault(r.delinquency_bucket.value, []).append(
             RungOut(
-                risk_bucket=r.risk_bucket,
+                delinquency_bucket=r.delinquency_bucket,
                 rung_index=r.rung_index,
                 channel=r.channel,
                 wait_hours=r.wait_hours,
@@ -110,14 +117,14 @@ def update_strategy(
             db.execute(
                 delete(StrategyRung).where(
                     StrategyRung.lender_id == lender_id,
-                    StrategyRung.risk_bucket == bucket,
+                    StrategyRung.delinquency_bucket == bucket,
                 )
             )
             for r in rungs:
                 db.add(
                     StrategyRung(
                         lender_id=lender_id,
-                        risk_bucket=bucket,
+                        delinquency_bucket=bucket,
                         rung_index=r.rung_index,
                         channel=r.channel,
                         wait_hours=r.wait_hours,
@@ -129,8 +136,10 @@ def update_strategy(
         event="strategy_updated",
         lender_id=lender_id,
         actor="user",
-        detail={"changed_compliance": body.compliance is not None,
-                "changed_ladders": list((body.ladders or {}).keys())},
+        detail={
+            "changed_compliance": body.compliance is not None,
+            "changed_ladders": [b.value for b in (body.ladders or {})],
+        },
     )
     db.commit()
     return get_strategy(lender_id, db)
